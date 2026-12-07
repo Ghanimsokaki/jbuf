@@ -285,7 +285,7 @@ const SCHOOL_OUT = 15, PROM = 18;
 const clockText = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
 const state = {
   me: null, // the friend you play
-  x: 400, face: 1, phase: 0, moving: false,
+  x: 260, y: 580, face: 1, phase: 0, moving: false,
   day: 0, clock: DAY_START,
   aff: perCrush(0),
   scene: perCrush(0), // scenes seen
@@ -306,33 +306,19 @@ const WIN = 4, MAX_AFF = 6;
 const isFinal = () => state.day === LAST_DAY && state.clock >= PROM;
 const afterSchool = () => state.clock >= SCHOOL_OUT;
 
-/* --------------------------------------------------------------- the school */
-const WORLD = 11000;
-const ZONES = [
-  ['Classroom 12-A', 0, 800],
-  ['Hallway', 800, 1500],
-  ['Library', 1500, 2100],
-  ['Canteen', 2100, 2700],
-  ['Courtyard', 2700, 3400],
-  ['Rooftop', 3400, 3920],
-  ['School gate', 3920, 4200],
-  ['Town street', 4200, 4450],
-  ['Kopi Senja café', 4450, 4950],
-  ['Game Center', 4950, 5380],
-  ['Bookstore', 5380, 5760],
-  ['Riverside park', 5760, 6760],
-  ['Grand Bintang Hotel', 6760, 7700],
-  ['Train station', 7700, 8400],
-  ['Night market', 8400, 9300],
-  ['Bintang Mall', 9300, 10000],
-  ['The beach', 10000, WORLD + 100],
-];
-const zoneAt = (x) => roomAt(x)?.name || ZONES.find(([, a, b]) => x >= a && x < b)?.[0] || 'Rooftop';
-const SAKURA_X = 3150;
+/* ================================================ the world, seen from above */
+// One big town map (like a farm-life RPG): the school campus in the north-west,
+// the main road across the middle, shops and the hotel north of it, the park,
+// football field and night market south of it, then the river and the beach.
+// Buildings can be entered: each inside is its own small map.
+const MAP_W = 4400, MAP_H = 2900;
+const ROAD_Y0 = 920, ROAD_Y1 = 1040, WALK_Y = 905; // the pavement in front of the shops
+const RIVER_Y0 = 1720, RIVER_Y1 = 1840, SEA_Y = 2450;
+const BRIDGES = [[1990, 2130], [3590, 3730]];
 
-let camX = 0;
+let camX = 0, camY = 0;
 /** before the game starts the camera rests on the cherry tree at sunset */
-let showcase = { x: 3150, q: 0.9 };
+let showcase = { x: 560, y: 720, q: 0.9 };
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2);
   W = window.innerWidth;
@@ -340,40 +326,211 @@ function resize() {
   canvas.width = Math.round(W * DPR);
   canvas.height = Math.round(H * DPR);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  S = W < H ? Math.min(H / 700, W / 400) : Math.min(H / 720, W / 520);
+  // zoom: about 1250 world pixels across on a laptop, a little closer on phones
+  S = W < H ? H / 1000 : Math.max(W / 1250, H / 820);
   fx.resize();
 }
-const baseY = () => H * (W < H ? 0.6 : 0.8); // higher on phones so the dialogue box covers no one
-const viewW = () => W / S;
+const viewW = () => W / S, viewH = () => H / S;
 const sx = (x) => (x - camX) * S;
-const sy = (h) => baseY() - h * S;
+const sy = (y) => (y - camY) * S;
 /** how late in the day it looks: 0 midday, 1 sunset */
 const smoothstep = (a, b, v) => { const k = clamp((v - a) / (b - a)); return k * k * (3 - 2 * k); };
 const lateness = () => smoothstep(14, 18.2, state.clock);
 const nightness = () => smoothstep(18.2, 20.5, state.clock);
 
-/* ---------------------------------------------------------------- the people */
-let friendsHere = []; // { f, x, face } for this part of the day
+/* ---- drawing helpers, all in world coordinates ---- */
+function R(x, y, w, h, col) { ctx.fillStyle = col; ctx.fillRect(sx(x), sy(y), w * S, h * S); }
+function RR(x, y, w, h, r, col) { ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(sx(x), sy(y), w * S, h * S, r * S); ctx.fill(); }
+function C(x, y, r, col) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(sx(x), sy(y), r * S, 0, Math.PI * 2); ctx.fill(); }
+function text(str, x, y, size, col, weight = 800) {
+  ctx.fillStyle = col;
+  ctx.font = `${weight} ${size * S}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(str, sx(x), sy(y));
+}
+function glow(x, y, r, a, col = '255,214,150') {
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(sx(x), sy(y), 0, sx(x), sy(y), r * S);
+  g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`);
+  ctx.fillStyle = g; ctx.fillRect(sx(x - r), sy(y - r), r * 2 * S, r * 2 * S);
+  ctx.restore();
+}
+const onScreen = (x, y, w, h) => x + w > camX - 50 && x < camX + viewW() + 50 && y + h > camY - 120 && y < camY + viewH() + 50;
+
+/* ---- the buildings in town ---- */
+const BUILDINGS = [
+  { id: 'school', room: 'school', x: 220, y: 300, w: 1080, h: 260, face: 120, wall: '#f2ead8', roof: '#c8584a', sign: 'SMA BINTANG', signCol: '#3a5aa8', door: 760 },
+  { id: 'cafe', room: 'cafe', x: 1560, y: 640, w: 300, h: 250, face: 112, wall: '#f2e2c8', roof: '#8a5a3a', sign: 'Kopi Senja ☕', signCol: '#6a4228', door: 1710, awning: '#b8704a' },
+  { id: 'games', room: 'games', x: 1900, y: 620, w: 280, h: 270, face: 120, wall: '#4a3a7a', roof: '#2a2050', sign: 'GAME CENTER', signCol: '#ff5f96', door: 2040, neon: true },
+  { id: 'books', room: 'books', x: 2220, y: 660, w: 240, h: 230, face: 110, wall: '#e8eef7', roof: '#3a6ab0', sign: 'Toko Buku', signCol: '#3a6ab0', door: 2340, awning: '#6a9ae6' },
+  { id: 'hotel', room: 'hotel', x: 2560, y: 380, w: 520, h: 510, face: 210, wall: '#efe4d0', roof: '#8a6a4a', sign: 'GRAND BINTANG HOTEL', signCol: '#c9a24a', door: 2820, tall: true },
+  { id: 'station', x: 3320, y: 600, w: 420, h: 290, face: 120, wall: '#d8d0c8', roof: '#4a6a8a', sign: 'STASIUN BINTANG', signCol: '#2a4a7a', door: 3530, open: true },
+  { id: 'mall', room: 'mall', x: 3800, y: 560, w: 500, h: 330, face: 150, wall: '#e8e0f0', roof: '#8a6aa0', sign: 'BINTANG MALL', signCol: '#ff5f96', door: 4050 },
+];
+const HOTEL_BALCONY = { x: 3185, y: 790 }; // the terrace beside the hotel, with fairy lights
+const ROOF_STAIRS = { x: 1352, y: 470 };
+const TREES = [
+  [120, 650], [1380, 640], [470, 720, true], [140, 1000 - 900 + 160], [1620, 1230, true], [2300, 1300, true], [1900, 1560, true], [2560, 1150],
+  [1460, 1120], [2620, 1640], [40, 1300], [60, 1600],
+];
+const PALMS = [[300, 1980], [900, 2060], [1500, 1960], [2300, 2080], [2800, 1990], [3400, 2100], [4000, 1980]];
+const STALLS = [];
+for (let i = 0; i < 5; i++) { STALLS.push({ x: 2700 + i * 150, y: 1170, name: ['SATE THISA', 'Martabak', 'Es Doger', 'Jagung Bakar', 'Takoyaki'][i], col: ['#f08a3a', '#e8504f', '#5fc8d8', '#ffcf3f', '#8a5ab0'][i] }); }
+for (let i = 0; i < 5; i++) { STALLS.push({ x: 2700 + i * 150, y: 1420, name: ['Bakso', 'Cilok', 'Kerak Telor', 'Es Teh', 'Haunted House'][i], col: ['#c4814e', '#ff9fc2', '#4f8a46', '#3a5aa8', '#3a2050'][i] }); }
+
+/** solid rectangles outdoors: buildings, fences, water, stalls, tree trunks */
+const SOLIDS_OUT = [
+  ...BUILDINGS.map((b) => [b.x, b.y, b.w, b.h]),
+  [40, 30, 1420, 12], [40, 30, 12, 860], [1448, 30, 12, 860], // campus fence
+  [40, 878, 1140, 12], [1380, 878, 80, 12],
+  [1300, 380, 36, 150], // the stairs up to the roof
+  ...STALLS.map((s) => [s.x, s.y, 110, 60]),
+  ...TREES.map(([x, y]) => [x - 12, y - 10, 24, 14]),
+  [3200, 400, 1200, 120], // railway
+  [3080, 680, 10, 210], [3080, 680, 210, 10], [3280, 680, 10, 210], // the balcony railing (open to the street)
+  [0, RIVER_Y0, BRIDGES[0][0], RIVER_Y1 - RIVER_Y0], [BRIDGES[0][1], RIVER_Y0, BRIDGES[1][0] - BRIDGES[0][1], RIVER_Y1 - RIVER_Y0], [BRIDGES[1][1], RIVER_Y0, MAP_W - BRIDGES[1][1], RIVER_Y1 - RIVER_Y0],
+  [0, SEA_Y, MAP_W, MAP_H - SEA_Y],
+];
+
+/* ---- inside the buildings: each is its own little map ---- */
+const ROOMS = {
+  school: { name: 'SMA Bintang · inside', label: 'the school', w: 1900, h: 640, door: 950, out: { x: 760, y: 595 } },
+  roof: { name: 'Rooftop', label: 'the roof', enter: 'Stairs to the roof', w: 900, h: 620, door: 120, out: { x: 1365, y: 500 } },
+  cafe: { name: 'Kopi Senja · inside', label: 'Kopi Senja', w: 820, h: 540, door: 410, out: { x: 1710, y: 925 } },
+  games: { name: 'Game Center · inside', label: 'Game Center', w: 780, h: 540, door: 390, out: { x: 2040, y: 925 } },
+  books: { name: 'Toko Buku · inside', label: 'Toko Buku', w: 720, h: 540, door: 360, out: { x: 2340, y: 925 } },
+  hotel: { name: 'Grand Bintang · ballroom', label: 'the hotel', w: 1100, h: 640, door: 550, out: { x: 2820, y: 925 } },
+  mall: { name: 'Bintang Mall · inside', label: 'Bintang Mall', w: 960, h: 560, door: 480, out: { x: 4050, y: 925 } },
+};
+// furniture you can't walk through, per room (the top wall is solid everywhere)
+ROOMS.school.solids = [
+  [500, 130, 30, 260], [890, 130, 30, 260], [1390, 130, 30, 260], // partition walls
+  [210, 160, 140, 40], // teacher's desk
+  ...[80, 200, 320].flatMap((x) => [260, 360, 460].map((y) => [x, y, 76, 34])), // desks
+  [940, 170, 190, 40], [1170, 170, 190, 40], [940, 300, 190, 40], [1170, 300, 190, 40], [1030, 450, 230, 56], // library
+  [1440, 140, 420, 56], [1470, 320, 150, 56], [1680, 320, 150, 56], [1470, 470, 150, 56], [1680, 470, 150, 56], // canteen
+];
+ROOMS.roof.solids = [[640, 120, 170, 120], [480, 420, 140, 30]];
+ROOMS.cafe.solids = [[140, 170, 380, 56], [560, 270, 80, 70], [700, 380, 80, 70], [560, 420, 80, 70]];
+ROOMS.games.solids = [[60, 140, 140, 120], ...[0, 1, 2, 3, 4].map((k) => [300 + k * 92, 120, 72, 90])];
+ROOMS.books.solids = [[60, 150, 260, 40], [400, 150, 260, 40], [60, 320, 260, 40], [400, 320, 260, 40], [560, 440, 110, 60]];
+ROOMS.hotel.solids = [[330, 120, 520, 120], [90, 210, 170, 90], [180, 440, 90, 70], [480, 470, 90, 70], [800, 440, 90, 70], [950, 280, 90, 70]];
+ROOMS.mall.solids = [[640, 300, 80, 170], [60, 120, 840, 70]];
+const WALL_H = 120; // the back wall of every room
+
+/** who is inside after school: [room, x, y] */
+const INSIDE_SPOT = { rania: ['cafe', 330, 150], ana: ['cafe', 660, 520 - 140], alya: ['books', 530, 250], putri: ['hotel', 600, 270], nadia: ['mall', 860, 330] };
+/** where each girl is in the morning: [room or null, x, y] */
+const SCHOOL_SPOT = {
+  ana: ['school', 440, 230], putri: ['school', 700, 250], alya: ['school', 1100, 250], rania: ['school', 1600, 240], kirana: [null, 1050, 760],
+  nayla: ['roof', 330, 260], sekar: [null, 560, 800], nadia: ['school', 800, 420], thisa: ['school', 1760, 420], renata: [null, 1250, 700],
+};
+/** and after school, outdoors */
+const TOWN_SPOT = { kirana: [null, 2050, 1420], sekar: [null, 1850, 1460], nayla: [null, 2470, 1650], thisa: [null, 2755, 1265], renata: [null, 3120, 2300] };
+/** things to do inside: a gift (one a day) to give a girl for +1, or just a moment */
+const THINGS = [
+  { room: 'cafe', x: 250, y: 250, name: 'Counter', gift: 'an iced Milo', line: 'The barista slides a tall iced Milo across the counter. You know exactly who it’s for.' },
+  { room: 'games', x: 130, y: 290, name: 'Claw machine', gift: 'a pink teddy bear', line: 'The claw wobbles… slips… and drops a pink teddy bear into the chute. FIRST TRY.' },
+  { room: 'games', x: 520, y: 240, name: 'Arcade', line: 'You play “Bakso Fighter II” and set a new high score. You enter your initials. Then you add a heart.' },
+  { room: 'books', x: 190, y: 215, name: 'Poetry shelf', gift: 'a little poetry book', line: 'You find a tiny book of love poems. One page is folded down already. Fate?' },
+  { room: 'hotel', x: 175, y: 320, name: 'Grand piano', line: 'You play the only song you know: Twinkle Twinkle Little Star. A waiter claps, slowly. Respect.' },
+  { room: 'mall', x: 180, y: 215, name: 'Crepe stand', gift: 'a strawberry crepe', line: 'One strawberry crepe, extra cream, wrapped with a little heart sticker.' },
+  { room: 'mall', x: 450, y: 215, name: 'Photo booth', line: 'Click! A sticker photo of you doing a peace sign, alone. Next time, with someone.' },
+  { room: null, x: 2755, y: 1250, name: 'Haunted house', line: 'You step into the night-market haunted house. Something touches your shoulder. It’s Aboi. You both scream.' },
+  { room: null, x: 3530, y: 920, name: 'Timetable', line: 'Next train: 18:42 to the city. Next year, you’ll be on it — going to college.' },
+  { room: 'roof', x: 330, y: 300, name: 'Telescope', line: 'Through the telescope you can see the whole town. And the hotel balcony. Sunday, 18:00…' },
+];
+
+/* ---- zones, for the place name in the corner ---- */
+const ZONES = [
+  ['Behind the school', 40, 30, 1460, 300],
+  ['SMA Bintang', 40, 300, 1460, 590],
+  ['Courtyard', 40, 590, 1460, 890],
+  ['Bus stop', 1460, 600, 1560, 920],
+  ['Kopi Senja café', 1560, 600, 1880, 920],
+  ['Game Center', 1880, 600, 2200, 920],
+  ['Toko Buku', 2200, 600, 2540, 920],
+  ['Grand Bintang Hotel', 2540, 360, 3080, 920],
+  ['Hotel balcony', 3080, 660, 3300, 920],
+  ['Train station', 3300, 360, 3780, 920],
+  ['Bintang Mall', 3780, 360, 4400, 920],
+  ['Main street', 0, 890, 4400, 1070],
+  ['Football field', 0, 1070, 1480, 1720],
+  ['Riverside park', 1480, 1070, 2640, 1720],
+  ['Night market', 2640, 1070, 3500, 1720],
+  ['East street', 3500, 1070, 4400, 1720],
+  ['The river', 0, 1720, 4400, 1840],
+  ['The beach', 0, 1840, 4400, MAP_H],
+];
+const zoneAt = (x, y, room = state.room) => {
+  if (room === 'school') return x < 520 ? 'Classroom 12-A' : x < 910 ? 'Hallway' : x < 1410 ? 'Library' : 'Canteen';
+  if (room) return ROOMS[room].name;
+  return ZONES.find(([, a, b, c, d]) => x >= a && x < c && y >= b && y < d)?.[0] || 'Town';
+};
+
+/* ---- moving around ---- */
+function blocked(x, y) {
+  // the player's feet: a small box around (x, y)
+  const fx0 = x - 12, fy0 = y - 6, fw = 24, fh = 8;
+  if (state.room) {
+    const r = ROOMS[state.room];
+    if (fx0 < 24 || fx0 + fw > r.w - 24 || fy0 < WALL_H || fy0 + fh > r.h - 8) return true;
+    return r.solids.some(([a, b, w, h]) => fx0 < a + w && fx0 + fw > a && fy0 < b + h && fy0 + fh > b);
+  }
+  if (fx0 < 0 || fx0 + fw > MAP_W || fy0 < 0 || fy0 + fh > MAP_H) return true;
+  return SOLIDS_OUT.some(([a, b, w, h]) => fx0 < a + w && fx0 + fw > a && fy0 < b + h && fy0 + fh > b);
+}
+function camTarget() {
+  const vw = viewW(), vh = viewH();
+  const w = state.room ? ROOMS[state.room].w : MAP_W, h = state.room ? ROOMS[state.room].h : MAP_H;
+  const cx = w <= vw ? (w - vw) / 2 : clamp(state.x - vw / 2, 0, w - vw);
+  const cy = h <= vh ? (h - vh) / 2 - 30 : clamp(state.y - vh * 0.55, 0, h - vh);
+  return [cx, cy];
+}
+function snapCamera() { [camX, camY] = camTarget(); }
+
+/** where a person is right now: { room, x, y } */
+const spot = (a) => ({ room: a[0], x: a[1], y: a[2] });
+function crushPos(c) {
+  if (state.missing === c.id) { const P = placeNow(); return { room: P.room, x: P.x, y: P.y }; }
+  if (isFinal() && c.id === topCrush()?.id) return { room: null, ...HOTEL_BALCONY };
+  if (c.id === 'mira') return mira.on ? { room: mira.room, x: mira.x, y: mira.y } : { room: '-', x: -9999, y: -9999 };
+  if (afterSchool()) return INSIDE_SPOT[c.id] ? spot(INSIDE_SPOT[c.id]) : spot(TOWN_SPOT[c.id]);
+  return spot(SCHOOL_SPOT[c.id]);
+}
+const here = (p) => (p.room || null) === (state.room || null);
+const dist = (p) => Math.hypot(p.x - state.x, p.y - state.y);
+
+/* ---- the people ---- */
+let friendsHere = []; // { f, room, x, y, face } for this part of the day
+const FRIEND_SPOTS_SCHOOL = [
+  ['school', 120, 420], ['school', 260, 560], ['school', 420, 560], ['school', 640, 420], ['school', 780, 560], ['school', 1000, 560],
+  ['school', 1300, 520], ['school', 1560, 560], ['school', 1820, 300], [null, 300, 820], [null, 800, 700], [null, 1150, 820], ['roof', 600, 480], [null, 700, 180], [null, 1300, 760],
+];
+const FRIEND_SPOTS_TOWN = [
+  [null, 1500, 860], [null, 600, 1300], [null, 400, 1520], [null, 1000, 1400], [null, 1960, 1180], [null, 2250, 1560], [null, 2950, 1330],
+  [null, 3250, 1560], [null, 3420, 912], [null, 3700, 912], [null, 2700, 2120], [null, 3550, 2200], [null, 1800, 2120], [null, 2420, 912],
+  ['cafe', 200, 430], ['games', 300, 330], ['games', 560, 380], ['hotel', 800, 560], ['mall', 300, 430], ['books', 220, 470], [null, 4100, 1300],
+];
 function placeFriends() {
   const r = seeded(state.day * 7 + (afterSchool() ? 3 : 0) + 1);
-  const spots = afterSchool()
-    ? [3880, 4100, 4250, 4380, 4960, 5300, 5800, 6080, 6450, 6720, 6900, 7330, 7900, 8250, 8600, 9100, 9500, 9850, 10250, 10700, 20800, 22560, 23020, 24880, 26560, 28200, 28820]
-    : [180, 330, 560, 700, 950, 1120, 1330, 1600, 2000, 2200, 2620, 2800, 3300, 3480, 3850];
-  const taken = Object.values(CRUSHES).map((c) => crushX(c));
-  const free = spots.filter((s) => taken.every((b) => Math.abs(b - s) > 140));
+  const spots = (afterSchool() ? FRIEND_SPOTS_TOWN : FRIEND_SPOTS_SCHOOL).map(spot);
+  const taken = Object.values(CRUSHES).map(crushPos);
+  const free = spots.filter((s) => taken.every((b) => (b.room || null) !== (s.room || null) || Math.hypot(b.x - s.x, b.y - s.y) > 110));
   for (let i = free.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [free[i], free[j]] = [free[j], free[i]]; }
-  friendsHere = FRIENDS.filter((f) => f !== state.me).map((f, i) => ({ f, x: free[i % free.length] + (i >= free.length ? 60 : 0), face: r() < 0.5 ? 1 : -1 }));
+  friendsHere = FRIENDS.filter((f) => f !== state.me).map((f, i) => {
+    const s = free[i % free.length];
+    return { f, room: s.room, x: s.x + (i >= free.length ? 60 : 0), y: s.y, face: r() < 0.5 ? 1 : -1 };
+  });
 }
-const TOWN_SPOT = { ana: 4640, rania: 4820, alya: 5560, kirana: 5960, sekar: 6290, nayla: 6560, putri: 7000, thisa: 8460, nadia: 9700, renata: 10420 };
-const HOTEL_BALCONY = 7460;
-const crushX = (c) => (state.missing === c.id ? placeNow().x() : isFinal() && c.id === topCrush()?.id ? HOTEL_BALCONY : c.id === 'mira' ? miraX : afterSchool() ? (INSIDE_SPOT[c.id] ? insideX(c.id) : TOWN_SPOT[c.id]) : c.x);
 async function addAff(c, n) {
   const before = state.aff[c.id];
   state.aff[c.id] = Math.min(MAX_AFF, before + n);
   updateHud();
   if (before < WIN && state.aff[c.id] >= WIN && !c.secret) {
     await wait(900);
-    await say('', `💌 ${c.name} likes you enough to say yes! On Sunday at 18:00 she’ll be waiting on the hotel balcony (Grand Bintang Hotel). Don’t be late.`);
+    await say('', `💌 ${c.name} likes you enough to say yes! On Sunday at 18:00 she’ll be waiting on the hotel balcony (next to the Grand Bintang Hotel). Don’t be late.`);
     closeDialog();
   }
 }
@@ -386,502 +543,18 @@ function topCrush() {
   return best;
 }
 
-/* ------------------------------------------------------------ draw: the sky */
-function skyGradient(q, y0, y1) {
-  const g = ctx.createLinearGradient(0, y0, 0, y1);
-  g.addColorStop(0, mix('#3d7fe0', '#2f45a8', q));
-  g.addColorStop(0.4, mix('#73aef2', '#8a63cf', q));
-  g.addColorStop(0.7, mix('#b8dcff', '#ff8aa1', q));
-  g.addColorStop(1, mix('#fff2d8', '#ffd59a', q));
-  return g;
-}
-
-function drawOutside(q, t) {
-  ctx.fillStyle = skyGradient(q, 0, baseY());
-  ctx.fillRect(0, 0, W, H);
-  const sunX = W * 0.75, sunY = lerp(H * 0.15, baseY() - 120 * S, q), r = 38 * S;
-  const glow = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, r * 6);
-  glow.addColorStop(0, `rgba(255,240,200,${0.6 + q * 0.3})`);
-  glow.addColorStop(1, 'rgba(255,170,150,0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(sunX - r * 6, sunY - r * 6, r * 12, r * 12);
-  ctx.fillStyle = '#fff8e6';
-  ctx.beginPath(); ctx.arc(sunX, sunY, r, 0, Math.PI * 2); ctx.fill();
-  // drifting clouds
-  const lit = mix('#ffffff', '#ffd3ad', q), shade = mix('#c3d6f3', '#c86a93', q);
-  const span = W / S + 500;
-  for (let i = 0; i < 6; i++) {
-    const cx = (((i * 420 + t * 8 - camX * 0.05) % span) + span) % span - 200;
-    const cy = 70 + (i % 3) * 60;
-    for (const [col, oy, rs] of [[shade, 0, 1], [lit, -8, 0.86]]) {
-      ctx.fillStyle = col;
-      for (const [dx, dy, rr] of [[-60, 0, 34], [-20, -18, 46], [30, -8, 40], [70, 4, 28]]) {
-        ctx.beginPath(); ctx.arc((cx + dx) * S, (cy + dy + oy) * S, rr * rs * S, 0, Math.PI * 2); ctx.fill();
-      }
-    }
-  }
-  // the town below the roof
-  const hy = sy(30);
-  ctx.fillStyle = mix('#9bb3d8', '#9a6c9c', q);
-  const r2 = seeded(5);
-  const shift = (camX * 0.2 * S) % (90 * S);
-  for (let x = -100 * S; x < W + 100 * S; ) {
-    const w = (40 + r2() * 50) * S, h = (40 + r2() * 110) * S;
-    ctx.fillRect(x - shift, hy - h, w, h + H);
-    x += w + 6 * S;
-  }
-}
-
-/* ------------------------------------------------- draw: the school building */
-function rect(x, h, w, hh, col) {
-  ctx.fillStyle = col;
-  ctx.fillRect(sx(x), sy(h + hh), w * S, hh * S);
-}
-function text(str, x, h, size, col, weight = 800) {
-  ctx.fillStyle = col;
-  ctx.font = `${weight} ${size * S}px ${FONT}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(str, sx(x), sy(h));
-}
-function windowPane(x, h, w, hh, q) {
-  rect(x - 4, h - 4, w + 8, hh + 8, '#ffffff');
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(sx(x), sy(h + hh), w * S, hh * S);
-  ctx.clip();
-  ctx.fillStyle = skyGradient(q, sy(h + hh), sy(h));
-  ctx.fillRect(sx(x), sy(h + hh), w * S, hh * S);
-  ctx.fillStyle = mix('#ffffff', '#ffd3ad', q, 0.9);
-  ctx.beginPath(); ctx.arc(sx(x + w * 0.3), sy(h + hh * 0.7), 18 * S, 0, Math.PI * 2); ctx.arc(sx(x + w * 0.45), sy(h + hh * 0.75), 22 * S, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-  rect(x + w / 2 - 2, h, 4, hh, '#ffffff');
-}
-
-/** soft beams of light falling from the windows, like a film still */
-function lightBeams(wins, q) {
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  for (const [x, w] of wins) {
-    const g = ctx.createLinearGradient(0, sy(270), 0, sy(0));
-    g.addColorStop(0, `rgba(255,${Math.round(240 - q * 70)},${Math.round(200 - q * 110)},0.16)`);
-    g.addColorStop(1, 'rgba(255,220,180,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.moveTo(sx(x), sy(270)); ctx.lineTo(sx(x + w), sy(270));
-    ctx.lineTo(sx(x + w - 160), sy(0)); ctx.lineTo(sx(x - 160), sy(0));
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-function drawInterior(q) {
-  const wallTop = 330;
-  const walls = [[0, 800, '#f5ecd8'], [800, 1500, '#e6eef7'], [1500, 2100, '#efe2cc'], [2100, 2700, '#fff0dc']];
-  for (const [a, b, col] of walls) {
-    rect(a, 0, b - a, wallTop, col);
-    rect(a, 0, b - a, 22, darker(col, 0.88)); // skirting board
-  }
-  rect(0, wallTop - 14, 2700, 14, '#d8ccb8');
-  // afternoon light through the windows
-  ctx.fillStyle = `rgba(255,170,110,${q * 0.18})`;
-  ctx.fillRect(sx(0), sy(wallTop), 2700 * S, wallTop * S);
-
-  // classroom
-  rect(110, 120, 360, 150, '#2f5a46');
-  rect(104, 114, 372, 6, '#a8865a');
-  const left = DAYS.length - state.day;
-  text(left > 1 ? `${left} days until college!` : 'PROM TONIGHT!', 290, 225, 22, '#f4f1e6');
-  text('PACT: a crush before college', 290, 185, 14, '#ffd98a', 700);
-  text('♥', 430, 150, 22, '#ff9fc2');
-  for (const wx of [520, 650]) windowPane(wx, 130, 110, 140, q);
-  lightBeams([[520, 110], [650, 110], [1390, 90]], q);
-  for (const dx of [200, 360, 560, 700]) {
-    rect(dx - 34, 60, 68, 8, '#c99a6a');
-    rect(dx - 30, 0, 6, 60, '#8a6a4a');
-    rect(dx + 24, 0, 6, 60, '#8a6a4a');
-  }
-  text('12-A', 40, 300, 14, '#8a7a6a');
-  // hallway
-  for (let i = 0; i < 9; i++) {
-    rect(840 + i * 36, 0, 32, 190, i % 2 ? '#5a8ad8' : '#6a9ae6');
-    rect(862 + i * 36, 120, 4, 20, '#e6eef7');
-  }
-  rect(1200, 150, 160, 110, '#c99a6a');
-  rect(1206, 156, 148, 98, '#f6e6c6');
-  text('PROM', 1280, 225, 18, '#e8417a');
-  text('Sun · Grand Bintang', 1280, 200, 11, '#3a2a50', 700);
-  text('♥ ♥ ♥', 1280, 175, 12, '#ff7aa8');
-  windowPane(1390, 130, 90, 140, q);
-  // the drama club poster
-  rect(1020, 150, 90, 120, '#3a2050');
-  text('DRAMA', 1065, 248, 13, '#ffd98a');
-  text('CLUB', 1065, 230, 13, '#ffd98a');
-  text('♥', 1065, 200, 26, '#ff5f96');
-  text('Fri · 7pm', 1065, 168, 10, '#ffffff', 700);
-  // library
-  const bookCols = ['#e8504f', '#3a5aa8', '#ffcf3f', '#4f8a46', '#7a5bb5'];
-  for (const bx of [1530, 1690, 1950]) {
-    rect(bx, 0, 130, 250, '#8a5a3a');
-    for (let r = 0; r < 4; r++) {
-      rect(bx + 6, 18 + r * 58, 118, 6, '#6a4228');
-      for (let b = 0; b < 9; b++) rect(bx + 10 + b * 12.5, 24 + r * 58, 10, 36 + ((b * 7 + r) % 3) * 4, bookCols[(b + r) % 5]);
-    }
-  }
-  text('Quiet please', 1885, 290, 12, '#8a6a4a', 700);
-  // canteen
-  rect(2150, 0, 230, 90, '#c4814e');
-  rect(2150, 90, 230, 10, '#e9b88a');
-  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-  ctx.lineWidth = 2;
-  for (const px of [2190, 2260, 2330]) {
-    rect(px - 18, 100, 36, 26, '#9aa0b0');
-    ctx.beginPath(); ctx.moveTo(sx(px - 4), sy(132)); ctx.quadraticCurveTo(sx(px + 6), sy(145), sx(px - 2), sy(160)); ctx.stroke();
-  }
-  rect(2420, 140, 230, 140, '#3a3040');
-  text('MENU', 2535, 260, 16, '#ffd98a');
-  text('Bakso ...... 10k', 2535, 228, 14, '#ffffff', 700);
-  text('Mie ayam .. 12k', 2535, 204, 14, '#ffffff', 700);
-  text('Es teh ....... 3k', 2535, 180, 14, '#ffffff', 700);
-  text('Cheese bakso NEW!', 2535, 156, 12, '#ff9fc2', 700);
-  // door frames between rooms, and the way out to the courtyard
-  for (const d of [800, 1500, 2100]) rect(d - 10, 0, 20, 300, '#c9b8a0');
-  rect(2690, 0, 14, wallTop, '#c9b8a0');
-  // wooden floor
-  ctx.fillStyle = '#c99a6a';
-  ctx.fillRect(sx(0), sy(0), 2700 * S, H);
-  ctx.fillStyle = '#b8895a';
-  for (let x = Math.floor(camX / 60) * 60; x < Math.min(2700, camX + viewW() + 60); x += 60) ctx.fillRect(sx(x), sy(0), 2 * S, H);
-  ctx.fillStyle = 'rgba(0,0,0,0.06)';
-  ctx.fillRect(sx(0), sy(0), 2700 * S, 10 * S);
-}
-
-const blossoms = (() => {
-  const r = seeded(31);
-  return Array.from({ length: 26 }, () => { const a = r() * 6.28, d = Math.sqrt(r()); return [Math.cos(a) * d * 130, Math.sin(a) * d * 60 - 230, 22 + r() * 26]; }).sort((a, b) => a[1] - b[1]);
-})();
-
-function drawCourtyardAndRoof(q, t) {
-  // the school wall behind the courtyard
-  rect(2700, 0, 700, 210, mix('#f2ead8', '#e8c8b0', q));
-  for (let i = 0; i < 6; i++) windowPane(2740 + i * 110, 90, 70, 90, q);
-  rect(2700, 196, 700, 14, mix('#d8ccb8', '#c8a890', q));
-  // the cherry tree
-  ctx.save();
-  ctx.translate(sx(SAKURA_X), sy(0));
-  ctx.scale(S, S);
-  ctx.fillStyle = '#6a4a44';
-  ctx.beginPath(); ctx.moveTo(-14, 0); ctx.bezierCurveTo(-8, -70, -18, -130, 2, -190); ctx.lineTo(12, -186); ctx.bezierCurveTo(4, -130, 12, -70, 16, 0); ctx.fill();
-  const sway = Math.sin(t * 0.8) * 3;
-  for (const [col, ox, oy, rs] of [[mix('#ea8ab2', '#e07aa6', q), 0, 0, 1], [mix('#ffc6db', '#ffb8d2', q), -0.14, -0.18, 0.82], [mix('#fff0f5', '#ffe4ef', q), -0.28, -0.36, 0.45]]) {
-    ctx.fillStyle = col;
-    for (const [bx, by, br] of blossoms) { ctx.beginPath(); ctx.arc(bx + sway * (1 + by / -300) + br * ox, by + br * oy, br * rs, 0, Math.PI * 2); ctx.fill(); }
-  }
-  ctx.restore();
-  // bench
-  rect(SAKURA_X - 120, 0, 6, 24, '#4a3a34');
-  rect(SAKURA_X - 50, 0, 6, 24, '#4a3a34');
-  rect(SAKURA_X - 128, 22, 92, 8, '#a86a44');
-  // grass in the courtyard, concrete on the roof
-  ctx.fillStyle = mix('#7cc06a', '#5d8a52', q);
-  ctx.fillRect(sx(2700), sy(0), 700 * S, H);
-  ctx.fillStyle = mix('#5aa050', '#3f6a44', q);
-  ctx.fillRect(sx(2700), sy(-14), 700 * S, H);
-  ctx.fillStyle = mix('#c9c2bc', '#c4a69a', q);
-  ctx.fillRect(sx(3400), sy(0), 520 * S, H);
-  rect(3400, 0, 12, 260, mix('#d8ccb8', '#c8a890', q));
-  rect(3412, 0, 70, 120, mix('#8a9aaa', '#7a6a8a', q));
-  text('ROOF', 3447, 135, 12, mix('#5a6a7a', '#6a5a7a', q), 800);
-  // Nayla's telescope
-  ctx.strokeStyle = '#4a4458';
-  ctx.lineWidth = 3 * S;
-  ctx.beginPath(); ctx.moveTo(sx(3610), sy(0)); ctx.lineTo(sx(3624), sy(52)); ctx.lineTo(sx(3638), sy(0)); ctx.moveTo(sx(3624), sy(0)); ctx.lineTo(sx(3624), sy(52)); ctx.stroke();
-  ctx.save(); ctx.translate(sx(3624), sy(58)); ctx.rotate(-0.6);
-  ctx.fillStyle = '#e8eef7'; ctx.fillRect(-26 * S, -6 * S, 52 * S, 12 * S);
-  ctx.fillStyle = '#3a5aa8'; ctx.fillRect(18 * S, -7 * S, 8 * S, 14 * S);
-  ctx.restore();
-  // water tank
-  rect(3770, 0, 8, 120, '#7a8090');
-  rect(3880, 0, 8, 120, '#7a8090');
-  ctx.fillStyle = mix('#a8b8c8', '#9a90b0', q);
-  ctx.beginPath(); ctx.roundRect(sx(3760), sy(230), 140 * S, 110 * S, 20 * S); ctx.fill();
-  // rooftop fence
-  ctx.strokeStyle = mix('#7a8a9a', '#5a4a6a', q, 0.9);
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  for (let x = 3480; x < 3900; x += 14) { ctx.moveTo(sx(x), sy(0)); ctx.lineTo(sx(x + 30), sy(100)); ctx.moveTo(sx(x + 30), sy(0)); ctx.lineTo(sx(x), sy(100)); }
-  ctx.stroke();
-  ctx.lineWidth = 4 * S;
-  ctx.beginPath(); ctx.moveTo(sx(3480), sy(100)); ctx.lineTo(sx(3910), sy(100)); ctx.stroke();
-  // the path round the back of the school
-  rect(ROOMS.back.door - 3, 0, 6, 120, '#5a4a40');
-  ctx.fillStyle = '#3a8a5a';
-  ctx.beginPath(); ctx.moveTo(sx(ROOMS.back.door - 46), sy(126)); ctx.lineTo(sx(ROOMS.back.door + 40), sy(126)); ctx.lineTo(sx(ROOMS.back.door + 56), sy(110)); ctx.lineTo(sx(ROOMS.back.door + 40), sy(94)); ctx.lineTo(sx(ROOMS.back.door - 46), sy(94)); ctx.fill();
-  text('BACK OF SCHOOL', ROOMS.back.door + 2, 110, 9, '#ffffff');
-}
-
-/* ------------------------------------------------------ draw: the town */
-const TOWN = 3920; // everything past here is outside the school gate
-function storefront(x, w, h, wall, sign, signCol, awning, light, n) {
-  rect(x, 0, w, h, wall);
-  rect(x, h - 10, w, 10, darker(wall, 0.8));
-  // big shop window, warm when the lights come on
-  rect(x + 16, 10, w - 32, 110, '#2a2238');
-  ctx.fillStyle = `rgba(255,${Math.round(220 - 30 * n)},${Math.round(160 - 40 * n)},${0.35 + n * 0.55})`;
-  ctx.fillRect(sx(x + 20), sy(116), (w - 40) * S, 102 * S);
-  if (awning) {
-    const k = Math.max(4, Math.round(w / 40));
-    for (let i = 0; i < k; i++) {
-      ctx.fillStyle = i % 2 ? '#ffffff' : awning;
-      const ax = x - 6 + (i * (w + 12)) / k, aw = (w + 12) / k;
-      ctx.beginPath();
-      ctx.moveTo(sx(ax), sy(150)); ctx.lineTo(sx(ax + aw), sy(150)); ctx.lineTo(sx(ax + aw), sy(128));
-      ctx.quadraticCurveTo(sx(ax + aw / 2), sy(120), sx(ax), sy(128)); ctx.fill();
-    }
-  }
-  ctx.fillStyle = signCol;
-  ctx.beginPath(); ctx.roundRect(sx(x + w * 0.12), sy(h - 18), w * 0.76 * S, 34 * S, 8 * S); ctx.fill();
-  text(sign, x + w / 2, h - 35, 16, light || '#ffffff');
-  if (n > 0.2) { // a soft glow spilling onto the pavement
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    const g = ctx.createRadialGradient(sx(x + w / 2), sy(40), 0, sx(x + w / 2), sy(40), w * 0.7 * S);
-    g.addColorStop(0, `rgba(255,200,140,${0.22 * n})`); g.addColorStop(1, 'rgba(255,180,120,0)');
-    ctx.fillStyle = g; ctx.fillRect(sx(x - w * 0.2), sy(200), w * 1.4 * S, 240 * S);
-    ctx.restore();
-  }
-}
-function streetLamp(x, n) {
-  ctx.strokeStyle = '#3a3448'; ctx.lineWidth = 5 * S;
-  ctx.beginPath(); ctx.moveTo(sx(x), sy(0)); ctx.lineTo(sx(x), sy(200)); ctx.quadraticCurveTo(sx(x), sy(220), sx(x + 24), sy(214)); ctx.stroke();
-  ctx.fillStyle = n > 0.1 ? `rgba(255,230,160,${0.5 + n * 0.5})` : '#d8d0c8';
-  ctx.beginPath(); ctx.arc(sx(x + 26), sy(208), 8 * S, 0, Math.PI * 2); ctx.fill();
-  if (n > 0.1) {
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    const g = ctx.createRadialGradient(sx(x + 26), sy(208), 0, sx(x + 26), sy(208), 120 * S);
-    g.addColorStop(0, `rgba(255,220,150,${0.45 * n})`); g.addColorStop(1, 'rgba(255,200,120,0)');
-    ctx.fillStyle = g; ctx.fillRect(sx(x - 100), sy(330), 250 * S, 250 * S);
-    ctx.restore();
-  }
-}
-function sakuraAt(x, scale, q, t) {
-  ctx.save();
-  ctx.translate(sx(x), sy(0));
-  ctx.scale(S * scale, S * scale);
-  ctx.fillStyle = '#6a4a44';
-  ctx.beginPath(); ctx.moveTo(-14, 0); ctx.bezierCurveTo(-8, -70, -18, -130, 2, -190); ctx.lineTo(12, -186); ctx.bezierCurveTo(4, -130, 12, -70, 16, 0); ctx.fill();
-  const sway = Math.sin(t * 0.8 + x) * 3;
-  for (const [col, ox, oy, rs] of [[mix('#ea8ab2', '#e07aa6', q), 0, 0, 1], [mix('#ffc6db', '#ffb8d2', q), -0.14, -0.18, 0.82], [mix('#fff0f5', '#ffe4ef', q), -0.28, -0.36, 0.45]]) {
-    ctx.fillStyle = col;
-    for (const [bx, by, br] of blossoms) { ctx.beginPath(); ctx.arc(bx + sway + br * ox, by + br * oy, br * rs, 0, Math.PI * 2); ctx.fill(); }
-  }
-  ctx.restore();
-}
-
-function drawTown(q, n, t) {
-  if (camX + viewW() < TOWN - 50) return;
-  // school gate
-  rect(TOWN, 0, 40, 260, '#c9c2bc'); rect(TOWN + 230, 0, 40, 260, '#c9c2bc');
-  rect(TOWN - 10, 250, 290, 34, '#3a5aa8');
-  text('SMA BINTANG', TOWN + 135, 267, 16, '#ffffff');
-  ctx.strokeStyle = '#7a8090'; ctx.lineWidth = 3 * S; ctx.beginPath();
-  for (let x = TOWN + 50; x < TOWN + 230; x += 18) { ctx.moveTo(sx(x), sy(0)); ctx.lineTo(sx(x), sy(90)); }
-  ctx.stroke();
-  // bus stop
-  rect(4300, 0, 6, 150, '#5a6070'); rect(4300, 140, 110, 10, '#3a5aa8'); rect(4404, 0, 6, 150, '#5a6070');
-  text('BUS', 4355, 125, 12, '#3a5aa8');
-  // shops
-  storefront(4460, 470, 230, '#f2e2c8', 'Kopi Senja ☕', '#6a4228', '#b8704a', '#ffe9c4', n);
-  storefront(4960, 400, 250, '#4a3a7a', 'GAME CENTER', '#ff5f96', null, '#ffffff', Math.max(n, 0.5));
-  storefront(5390, 360, 220, '#e8eef7', 'Toko Buku', '#3a6ab0', '#6a9ae6', '#ffffff', n);
-  // claw machines in the arcade window
-  for (const [i, col] of ['#ff9fc2', '#9fe0ff', '#ffe08a'].entries()) { rect(5000 + i * 110, 10, 80, 100, col); rect(5010 + i * 110, 40, 60, 60, 'rgba(255,255,255,0.6)'); }
-  // books in the bookstore window
-  for (let i = 0; i < 18; i++) rect(5410 + i * 18, 12, 14, 40 + (i * 7) % 30, ['#e8504f', '#3a5aa8', '#ffcf3f', '#4f8a46', '#7a5bb5'][i % 5]);
-  // riverside park
-  ctx.fillStyle = mix('#7cc06a', '#5d8a52', q);
-  ctx.fillRect(sx(5770), sy(0), 990 * S, 14 * S);
-  ctx.fillStyle = mix('#7ac0e8', '#c88aa8', q, 0.85);
-  ctx.fillRect(sx(5770), sy(-60), 990 * S, 40 * S); // the river beyond the path
-  sakuraAt(5880, 0.8, q, t); sakuraAt(6420, 1.0, q, t);
-  rect(6200, 0, 6, 24, '#4a3a34'); rect(6280, 0, 6, 24, '#4a3a34'); rect(6192, 22, 102, 8, '#a86a44');
-  // Nayla's telescope by the river
-  ctx.strokeStyle = '#4a4458'; ctx.lineWidth = 3 * S;
-  ctx.beginPath(); ctx.moveTo(sx(6600), sy(0)); ctx.lineTo(sx(6614), sy(52)); ctx.lineTo(sx(6628), sy(0)); ctx.stroke();
-  ctx.save(); ctx.translate(sx(6614), sy(58)); ctx.rotate(-0.6); ctx.fillStyle = '#e8eef7'; ctx.fillRect(-26 * S, -6 * S, 52 * S, 12 * S); ctx.restore();
-  // the hotel
-  rect(6780, 0, 820, 560, mix('#efe4d0', '#d8b8a0', q));
-  for (let fl = 0; fl < 6; fl++) for (let i = 0; i < 9; i++) {
-    const lit = n > 0 && ((fl * 9 + i) * 37) % 10 < 7;
-    rect(6820 + i * 86, 150 + fl * 66, 50, 40, lit ? `rgba(255,214,140,${0.6 + n * 0.4})` : mix('#9fd0ff', '#ffc89a', q));
-  }
-  rect(7060, 0, 260, 130, '#3a2a20');
-  rect(7080, 0, 220, 110, n > 0 ? 'rgba(255,214,140,0.9)' : '#c8a878');
-  rect(7020, 126, 340, 16, '#c9a24a');
-  text('GRAND BINTANG HOTEL', 7190, 545, 22, '#c9a24a');
-  rect(6900, 60, 140, 80, '#ff5f96');
-  text('PROM NIGHT', 6970, 116, 13, '#ffffff');
-  text('Sun · 7pm', 6970, 92, 11, '#ffffff', 700);
-  text('♥', 6970, 72, 14, '#ffffff');
-  // balcony with fairy lights
-  rect(7360, 120, 220, 10, '#c9a24a');
-  for (let i = 0; i < 12; i++) {
-    ctx.fillStyle = `rgba(255,${200 + (i % 3) * 20},150,${0.4 + n * 0.6 * (0.6 + 0.4 * Math.sin(t * 3 + i))})`;
-    ctx.beginPath(); ctx.arc(sx(7370 + i * 18), sy(150 + Math.sin(i) * 6), 3.5 * S, 0, Math.PI * 2); ctx.fill();
-  }
-  for (const x of [4240, 4950, 5770, 6150, 6740, 7620]) streetLamp(x, n);
-  // pavement and road through town
-  const a = Math.max(0, sx(TOWN));
-  if (a < W) {
-    ctx.fillStyle = mix('#e9ddd2', '#e2c3b0', q);
-    ctx.fillRect(a, sy(0), W - a, 16 * S);
-    ctx.fillStyle = mix('#c9bab0', '#b89a92', q);
-    ctx.fillRect(a, sy(-16), W - a, 5 * S);
-    ctx.fillStyle = mix('#57586a', '#4a3f5a', q);
-    ctx.fillRect(a, sy(-21), W - a, H);
-    ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    for (let x = Math.max(TOWN, Math.floor(camX / 120) * 120); x < camX + viewW() + 120; x += 120) ctx.fillRect(sx(x), sy(-70), 60 * S, 5 * S);
-  }
-}
-
-/** night: the sky darkens, stars come out */
-function nightFall(n, t) {
-  if (n <= 0) return;
-  ctx.fillStyle = `rgba(14,16,52,${n * 0.5})`;
-  ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#ffffff';
-  for (let i = 0; i < 70; i++) {
-    const x = ((i * 137.5) % W), y = ((i * 61.3) % (baseY() * 0.45));
-    ctx.globalAlpha = n * (0.4 + 0.6 * Math.sin(t * 1.3 + i) ** 2);
-    ctx.fillRect(x, y, 2, 2);
-  }
-  ctx.globalAlpha = 1;
-}
-
-/* ------------------------------------------- draw: further out in town */
-const STATION = 7700, MARKET = 8400, MALL = 9300, BEACH = 10000;
-function drawFarTown(q, n, t) {
-  if (camX + viewW() < STATION - 80) return;
-  // train station: platform roof, a train passing every so often
-  rect(STATION + 20, 0, 640, 300, mix('#dfe6ee', '#c8b8c8', q));
-  rect(STATION, 300, 680, 24, '#3a5aa8');
-  text('STASIUN BINTANG', STATION + 340, 312, 16, '#ffffff');
-  for (let i = 0; i < 5; i++) rect(STATION + 60 + i * 120, 0, 10, 300, '#7a8090');
-  rect(STATION + 40, 120, 600, 160, mix('#9fc8ee', '#ffc89a', q, 0.6));
-  const cycle = (t * 260) % 3400;
-  if (cycle < 1600) {
-    const tx = STATION - 900 + cycle;
-    rect(tx, 130, 860, 120, '#e8eef7');
-    rect(tx, 200, 860, 16, '#e8304f');
-    for (let k = 0; k < 9; k++) rect(tx + 30 + k * 92, 150, 60, 40, n > 0 ? 'rgba(255,220,150,0.9)' : '#7aa8d8');
-  }
-  rect(STATION + 40, 120, 600, 8, '#5a6070');
-  text('Platform 1 · to the city', STATION + 340, 96, 11, '#3a3050', 700);
-
-  // night market: stalls, string lights, steam
-  const stalls = [['SATE THISA', '#f08a3a'], ['Martabak', '#e8504f'], ['Es Doger', '#4ac0d8'], ['Jagung Bakar', '#ffcf3f'], ['Takoyaki', '#7a5bb5']];
-  stalls.forEach(([name, col], i) => {
-    const x = MARKET + 40 + i * 170;
-    rect(x, 0, 140, 80, '#8a5a3a');
-    rect(x - 6, 140, 152, 20, col);
-    rect(x, 80, 6, 60, '#5a3a2a'); rect(x + 134, 80, 6, 60, '#5a3a2a');
-    text(name, x + 70, 150, 11, '#ffffff', 800);
-    if (i === 0) for (let s2 = 0; s2 < 3; s2++) { // smoke from the satay grill
-      ctx.fillStyle = `rgba(255,255,255,${0.25 - s2 * 0.06})`;
-      ctx.beginPath(); ctx.arc(sx(x + 70 + Math.sin(t * 2 + s2) * 8), sy(100 + s2 * 26 + (t * 20) % 26), (10 + s2 * 6) * S, 0, Math.PI * 2); ctx.fill();
-    }
-  });
-  for (let i = 0; i < 26; i++) {
-    const x = MARKET + 20 + i * 34;
-    ctx.fillStyle = ['#ffd23f', '#ff7aa8', '#7fd8ff', '#9fe08a'][i % 4];
-    ctx.globalAlpha = 0.5 + 0.5 * n + 0.2 * Math.sin(t * 3 + i);
-    ctx.beginPath(); ctx.arc(sx(x), sy(190 + Math.sin(i * 0.7) * 10), 4 * S, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-
-  // mall
-  rect(MALL + 20, 0, 660, 420, mix('#e8e0f0', '#c8b0d0', q));
-  for (let fl = 0; fl < 3; fl++) rect(MALL + 40, 140 + fl * 90, 620, 60, n > 0 ? `rgba(255,214,160,${0.5 + n * 0.5})` : mix('#9fd0ff', '#ffc89a', q));
-  rect(MALL + 260, 0, 180, 120, '#2a2238');
-  rect(MALL + 270, 0, 160, 110, n > 0 ? 'rgba(255,230,180,0.9)' : '#bfe2ff');
-  rect(MALL + 160, 400, 380, 40, '#ff5f96');
-  text('BINTANG MALL', MALL + 350, 420, 20, '#ffffff');
-  rect(MALL + 520, 20, 120, 80, '#3a2050');
-  text('OPEN MIC', MALL + 580, 74, 12, '#ffd98a');
-  text('Sat · 7pm ♪', MALL + 580, 50, 10, '#ffffff', 700);
-
-  // beach: sand, sea and a lifeguard tower
-  const b0 = Math.max(0, sx(BEACH));
-  if (b0 < W) {
-    const g = ctx.createLinearGradient(0, sy(90), 0, sy(0));
-    g.addColorStop(0, mix('#4aa8d8', '#c870a0', q));
-    g.addColorStop(1, mix('#7fd0e8', '#e8a0a0', q));
-    ctx.fillStyle = g;
-    ctx.fillRect(b0, sy(90), W - b0, 90 * S);
-    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2 * S;
-    for (let k = 0; k < 4; k++) {
-      ctx.beginPath();
-      for (let x = b0; x < W; x += 10) ctx.lineTo(x, sy(20 + k * 18) + Math.sin(x * 0.03 + t * 2 + k) * 3 * S);
-      ctx.stroke();
-    }
-    rect(BEACH + 600, 0, 8, 150, '#c8a060'); rect(BEACH + 680, 0, 8, 150, '#c8a060');
-    rect(BEACH + 590, 150, 110, 50, '#e8304f');
-    text('LIFEGUARD', BEACH + 645, 175, 10, '#ffffff');
-    // palm tree
-    rect(BEACH + 250, 0, 12, 230, '#8a6a4a');
-    ctx.fillStyle = mix('#4f9a46', '#2f5a3a', q);
-    for (let k = 0; k < 6; k++) { ctx.save(); ctx.translate(sx(BEACH + 256), sy(230)); ctx.rotate(-Math.PI / 2 + (k - 2.5) * 0.55 + Math.sin(t + k) * 0.04); ctx.beginPath(); ctx.ellipse(55 * S, 0, 60 * S, 12 * S, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
-    // a surfboard stuck in the sand
-    ctx.save(); ctx.translate(sx(BEACH + 470), sy(0)); ctx.rotate(-0.15); ctx.fillStyle = '#4ac0d8';
-    ctx.beginPath(); ctx.ellipse(0, -60 * S, 14 * S, 62 * S, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-  }
-  for (const x of [8350, 9250, 9950]) streetLamp(x, n);
-}
-
-/* ------------------------------------------------- cars on the town road */
-const cars = [];
-let nextCar = 3;
-/* ------------------------------------------------- inside the buildings */
-// each room is its own little stage far past the end of town
-const ROOMS = {
-  cafe: { name: 'Kopi Senja · inside', label: 'Kopi Senja', door: 4700, x0: 20000, w: 1300 },
-  games: { name: 'Game Center · inside', label: 'Game Center', door: 5160, x0: 22000, w: 1200 },
-  books: { name: 'Toko Buku · inside', label: 'Toko Buku', door: 5570, x0: 24000, w: 1100 },
-  hotel: { name: 'Grand Bintang · ballroom', label: 'the hotel', door: 7190, x0: 26000, w: 1500 },
-  mall: { name: 'Bintang Mall · inside', label: 'Bintang Mall', door: 9650, x0: 28000, w: 1400 },
-  back: { name: 'Behind the school', label: 'the back of school', enter: 'Go behind the school', door: 3330, x0: 32000, w: 1300 },
-};
-/** after school some girls are inside: [room, distance from the room's left wall] */
-const INSIDE_SPOT = { rania: ['cafe', 610], ana: ['cafe', 1000], alya: ['books', 640], putri: ['hotel', 950], nadia: ['mall', 1030] };
-const insideX = (id) => { const [r, off] = INSIDE_SPOT[id]; return ROOMS[r].x0 + off; };
-const roomAt = (x) => Object.values(ROOMS).find((r) => x >= r.x0 && x < r.x0 + r.w);
-/** things to do inside: a gift (one a day) to give a girl for +1, or just a moment */
-const THINGS = [
-  { room: 'cafe', off: 380, name: 'Counter', gift: 'an iced Milo', line: 'The barista slides a tall iced Milo across the counter. You know exactly who it’s for.' },
-  { room: 'games', off: 380, name: 'Claw machine', gift: 'a pink teddy bear', line: 'The claw wobbles… slips… and drops a pink teddy bear into the chute. FIRST TRY.' },
-  { room: 'games', off: 800, name: 'Arcade', line: 'You play “Bakso Fighter II” and set a new high score. You enter your initials. Then you add a heart.' },
-  { room: 'books', off: 300, name: 'Poetry shelf', gift: 'a little poetry book', line: 'You find a tiny book of love poems. One page is folded down already. Fate?' },
-  { room: 'hotel', off: 330, name: 'Grand piano', line: 'You play the only song you know: Twinkle Twinkle Little Star. A waiter claps, slowly. Respect.' },
-  { room: 'mall', off: 330, name: 'Crepe stand', gift: 'a strawberry crepe', line: 'One strawberry crepe, extra cream, wrapped with a little heart sticker.' },
-  { room: 'mall', off: 640, name: 'Photo booth', line: 'Click! A sticker photo of you doing a peace sign, alone. Next time, with someone.' },
-];
-function camTarget() {
-  const vw = viewW();
-  const r = state.room && ROOMS[state.room];
-  if (!r) return clamp(state.x - vw * 0.42, 0, WORLD - vw);
-  return r.w <= vw ? r.x0 + (r.w - vw) / 2 : clamp(state.x - vw * 0.42, r.x0, r.x0 + r.w - vw);
-}
+/* ---- going in and out ---- */
 async function goThrough(n) {
   state.busy = true;
   fade.classList.add('on');
-  await wait(420);
-  if (n.room) { state.room = n.room; state.x = ROOMS[n.room].x0 + 170; }
-  else { state.x = ROOMS[state.room].door + 30; state.room = null; }
-  state.face = 1;
-  camX = camTarget();
+  await wait(380);
+  if (n.room) { const r = ROOMS[n.room]; state.room = n.room; state.x = r.door; state.y = r.h - 46; }
+  else { const r = ROOMS[state.room]; state.x = r.out.x; state.y = r.out.y; state.room = null; }
+  snapCamera();
   fade.classList.remove('on');
   await wait(200);
   if (state.missing && placeNow().room && n.room === placeNow().room) {
-    await wait(900);
+    await wait(700);
     await bullyEvent(CRUSHES[state.missing]);
     closeDialog();
     updateHud();
@@ -901,227 +574,326 @@ async function useThing(th) {
   await say(me, 'Now… who should I give this to?', 'blush', 'sweat');
 }
 
-function door(x, glow) {
-  rect(x - 32, 0, 64, 118, '#5a3a2a');
-  rect(x - 25, 6, 50, 104, glow);
-  rect(x - 1, 6, 2, 104, '#5a3a2a');
-  ctx.fillStyle = '#ffd98a'; ctx.beginPath(); ctx.arc(sx(x + 14), sy(52), 3 * S, 0, Math.PI * 2); ctx.fill();
-  rect(x - 22, 124, 44, 18, '#3a8a5a');
-  text('OPEN', x, 133, 10, '#ffffff');
-}
-function pendant(x, h, col, n) {
-  ctx.strokeStyle = '#3a2a20'; ctx.lineWidth = 2 * S;
-  ctx.beginPath(); ctx.moveTo(sx(x), sy(420)); ctx.lineTo(sx(x), sy(h + 14)); ctx.stroke();
+/* ================================================== drawing the town */
+function grassTufts(x0, y0, x1, y1, col) {
   ctx.fillStyle = col;
-  ctx.beginPath(); ctx.moveTo(sx(x - 18), sy(h)); ctx.lineTo(sx(x + 18), sy(h)); ctx.lineTo(sx(x + 8), sy(h + 16)); ctx.lineTo(sx(x - 8), sy(h + 16)); ctx.fill();
-  ctx.save(); ctx.globalCompositeOperation = 'lighter';
-  const g = ctx.createRadialGradient(sx(x), sy(h), 0, sx(x), sy(h), 150 * S);
-  g.addColorStop(0, `rgba(255,210,140,${0.35 + n * 0.2})`); g.addColorStop(1, 'rgba(255,190,120,0)');
-  ctx.fillStyle = g; ctx.fillRect(sx(x - 160), sy(h + 160), 320 * S, 320 * S);
-  ctx.restore();
-}
-function table(x, w = 90, top = '#c99a6a', leg = '#6a4228') {
-  rect(x - w / 2, 62, w, 8, top);
-  rect(x - 4, 0, 8, 62, leg);
-  rect(x - 20, 0, 40, 5, leg);
-}
-function floorBoards(r, col, line, step = 60) {
-  ctx.fillStyle = col;
-  ctx.fillRect(sx(r.x0), sy(0), r.w * S, H);
-  ctx.fillStyle = line;
-  for (let x = r.x0; x < r.x0 + r.w; x += step) ctx.fillRect(sx(x), sy(0), 2 * S, H);
-  ctx.fillStyle = 'rgba(0,0,0,0.08)';
-  ctx.fillRect(sx(r.x0), sy(0), r.w * S, 10 * S);
-}
-
-function drawBack(r, q, n, t) {
-  const x0 = r.x0, w = r.w;
-  ctx.fillStyle = skyGradient(q, 0, baseY());
-  ctx.fillRect(0, 0, W, H);
-  // the back wall of the school, grey and a bit sad
-  rect(x0 - 400, 0, w + 800, 330, mix('#c9c2bc', '#b8a29a', q));
-  for (let i = 0; i < 8; i++) rect(x0 + 60 + i * 170, 240, 90, 50, mix('#8a9aaa', '#9a8aa0', q));
-  rect(x0 - 400, 320, w + 800, 12, mix('#a8a098', '#9a8a88', q));
-  ctx.strokeStyle = 'rgba(90,70,70,0.35)'; ctx.lineWidth = 2 * S;
-  ctx.beginPath(); ctx.moveTo(sx(x0 + 300), sy(330)); ctx.lineTo(sx(x0 + 330), sy(260)); ctx.lineTo(sx(x0 + 310), sy(200)); ctx.stroke();
-  text('BAGAS WUZ HERE', x0 + 640, 170, 22, 'rgba(200,40,60,0.75)');
-  text('♥ ? ♥', x0 + 640, 140, 14, 'rgba(255,255,255,0.6)');
-  // bike shed
-  rect(x0 + 820, 0, 8, 200, '#5a6070'); rect(x0 + 1180, 0, 8, 200, '#5a6070'); rect(x0 + 800, 196, 410, 14, '#3a5aa8');
-  for (let i = 0; i < 4; i++) { const bx = x0 + 1050 + i * 34; ctx.strokeStyle = '#2a2a38'; ctx.lineWidth = 3 * S; ctx.beginPath(); ctx.arc(sx(bx), sy(18), 16 * S, 0, Math.PI * 2); ctx.stroke(); }
-  // bins and an old vending machine
-  rect(x0 + 380, 0, 90, 80, '#4f8a46'); rect(x0 + 376, 78, 98, 8, '#3a6a34');
-  rect(x0 + 480, 0, 90, 80, '#3a5aa8'); rect(x0 + 476, 78, 98, 8, '#2a4a88');
-  rect(x0 + 640, 0, 100, 190, '#e8504f'); rect(x0 + 652, 70, 76, 100, 'rgba(255,255,255,0.75)');
-  for (let k = 0; k < 6; k++) rect(x0 + 658 + (k % 3) * 24, 120 + Math.floor(k / 3) * 36, 16, 26, ['#ffcf3f', '#3a5aa8', '#4f8a46'][k % 3]);
-  text('OUT OF ORDER', x0 + 690, 40, 9, '#ffffff', 700);
-  // the ground: cracked asphalt
-  ctx.fillStyle = mix('#8a8478', '#7a6a6a', q); ctx.fillRect(0, sy(0), W, H);
-  ctx.fillStyle = 'rgba(0,0,0,0.12)';
-  for (let k = 0; k < 14; k++) ctx.fillRect(sx(x0 + k * 97), sy(-4 - (k % 3) * 10), 40 * S, 2 * S);
-  // the way back
-  rect(x0 + 60, 0, 60, 130, '#5a3a2a'); rect(x0 + 66, 6, 48, 118, mix('#bfe2ff', '#ffc89a', q));
-  rect(x0 + 50, 138, 80, 18, '#3a8a5a'); text('COURTYARD', x0 + 90, 147, 9, '#ffffff');
-}
-function drawRoom(r, q, n, t) {
-  if (state.room === 'back') { drawBack(r, q, n, t); return; }
-  ctx.fillStyle = '#140f1e';
-  ctx.fillRect(0, 0, W, H);
-  const x0 = r.x0, w = r.w, id = state.room;
-  const wall = { cafe: '#f2e2c8', games: '#2a1e4a', books: '#e8eef7', hotel: '#f3e6cf', mall: '#f0eaf6' }[id];
-  const top = Math.max(440, baseY() / S + 40); // walls all the way up to the top of the screen
-  rect(x0, 0, w, top, wall);
-  rect(x0, 410, w, 20, darker(wall, 0.82));
-  if (id === 'cafe') {
-    rect(x0, 0, w, 80, '#8a5a3a'); rect(x0, 80, w, 6, '#6a4228');
-    for (const wx of [x0 + 880, x0 + 1080]) windowPane(wx, 130, 150, 170, q);
-    rect(x0 + 230, 170, 320, 150, '#2e3a32'); rect(x0 + 224, 164, 332, 6, '#a8865a');
-    text('MENU', x0 + 390, 300, 18, '#ffd98a');
-    text('Kopi susu ........ 18k', x0 + 390, 268, 13, '#ffffff', 700);
-    text('Iced Milo ......... 15k', x0 + 390, 244, 13, '#ffffff', 700);
-    text('Matcha latte ..... 20k', x0 + 390, 220, 13, '#ffffff', 700);
-    text('Cheese bakso? ... ask Rania', x0 + 390, 192, 11, '#ff9fc2', 700);
-    rect(x0 + 250, 0, 420, 96, '#6a4228'); rect(x0 + 240, 96, 440, 12, '#c99a6a');
-    rect(x0 + 300, 108, 70, 56, '#9aa0b0'); rect(x0 + 310, 118, 50, 30, '#5a6070');
-    for (const [k, col] of ['#ff9fc2', '#ffd98a', '#9fe0ff'].entries()) { rect(x0 + 470 + k * 34, 108, 22, 30, col); rect(x0 + 468 + k * 34, 136, 26, 5, '#ffffff'); }
-    for (const px of [x0 + 330, x0 + 620, x0 + 930, x0 + 1150]) pendant(px, 330, '#3a5a46', n);
-    for (const tx of [x0 + 820, x0 + 1180]) { table(tx); rect(tx - 70, 0, 8, 46, '#6a4228'); rect(tx - 78, 40, 30, 6, '#8a5a3a'); rect(tx + 62, 0, 8, 46, '#6a4228'); rect(tx + 48, 40, 30, 6, '#8a5a3a'); rect(tx - 10, 70, 20, 16, '#ffffff'); }
-    for (const px of [x0 + 160, x0 + 720]) { rect(px - 16, 0, 32, 36, '#c4814e'); ctx.fillStyle = '#4f8a46'; ctx.beginPath(); ctx.arc(sx(px), sy(60), 30 * S, 0, Math.PI * 2); ctx.fill(); }
-    text('Kopi Senja ☕', x0 + 650, 390, 20, '#6a4228');
-    floorBoards(r, '#a8754a', '#94653e');
-  } else if (id === 'games') {
-    for (let k = 0; k < 3; k++) rect(x0, 320 + k * 30, w, 4, ['#ff5f96', '#5fd8ff', '#ffd95f'][k]);
-    text('★ GAME CENTER ★', x0 + 650, 390, 22, '#ff9fc2');
-    // claw machine
-    const cx = x0 + 380;
-    rect(cx - 70, 0, 140, 260, '#ff9fc2'); rect(cx - 60, 90, 120, 150, 'rgba(220,240,255,0.55)');
-    for (let k = 0; k < 7; k++) { ctx.fillStyle = ['#ffd95f', '#9fe0ff', '#ffffff', '#c8a0ff'][k % 4]; ctx.beginPath(); ctx.arc(sx(cx - 45 + k * 15), sy(102 + (k % 2) * 10), 10 * S, 0, Math.PI * 2); ctx.fill(); }
-    const clawX = cx + Math.sin(t * 1.3) * 40;
-    ctx.strokeStyle = '#5a6070'; ctx.lineWidth = 3 * S; ctx.beginPath(); ctx.moveTo(sx(clawX), sy(240)); ctx.lineTo(sx(clawX), sy(190)); ctx.moveTo(sx(clawX - 12), sy(178)); ctx.lineTo(sx(clawX), sy(190)); ctx.lineTo(sx(clawX + 12), sy(178)); ctx.stroke();
-    text('CLAW', cx, 250, 14, '#ffffff');
-    // arcade cabinets with glowing screens
-    for (let k = 0; k < 5; k++) {
-      const ax = x0 + 580 + k * 120;
-      rect(ax - 45, 0, 90, 230, ['#3a5aa8', '#e8504f', '#4f8a46', '#7a5bb5', '#ff8a3a'][k]);
-      const hue = (t * 60 + k * 70) % 360;
-      ctx.fillStyle = `hsl(${hue},80%,62%)`; ctx.fillRect(sx(ax - 32), sy(200), 64 * S, 56 * S);
-      rect(ax - 40, 110, 80, 22, '#1a1424');
-      ctx.fillStyle = '#ff3f5f'; ctx.beginPath(); ctx.arc(sx(ax + 16), sy(124), 5 * S, 0, Math.PI * 2); ctx.fill();
-      rect(ax - 20, 118, 4, 14, '#cccccc');
-    }
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    const g = ctx.createLinearGradient(0, sy(260), 0, sy(0)); g.addColorStop(0, 'rgba(255,95,150,0.12)'); g.addColorStop(1, 'rgba(95,216,255,0.06)');
-    ctx.fillStyle = g; ctx.fillRect(sx(x0), sy(430), w * S, 430 * S); ctx.restore();
-    ctx.fillStyle = '#2a2244'; ctx.fillRect(sx(x0), sy(0), w * S, H);
-    ctx.fillStyle = 'rgba(255,255,255,0.18)';
-    for (let k = 0; k < 40; k++) { const fx = x0 + ((k * 137) % w), fy = -((k * 53) % 120) - 8; ctx.fillRect(sx(fx), sy(fy), 3 * S, 3 * S); }
-  } else if (id === 'books') {
-    windowPane(x0 + 900, 130, 140, 170, q);
-    const cols = ['#e8504f', '#3a5aa8', '#ffcf3f', '#4f8a46', '#7a5bb5'];
-    for (const [k, bx] of [x0 + 220, x0 + 380, x0 + 540, x0 + 700].entries()) {
-      rect(bx, 0, 140, 300, '#8a5a3a');
-      for (let rr = 0; rr < 5; rr++) {
-        rect(bx + 6, 18 + rr * 56, 128, 6, '#6a4228');
-        for (let b = 0; b < 10; b++) rect(bx + 10 + b * 12.4, 24 + rr * 56, 10, 34 + ((b * 7 + rr + k) % 3) * 5, cols[(b + rr + k) % 5]);
-      }
-      text(['POETRY ♥', 'MANGA', 'NOVELS', 'STUDY'][k], bx + 70, 318, 12, '#3a6ab0');
-    }
-    rect(x0 + 960, 0, 110, 50, '#c4814e'); rect(x0 + 960, 50, 22, 50, '#c4814e'); rect(x0 + 1048, 50, 22, 50, '#c4814e'); rect(x0 + 970, 46, 90, 14, '#e09a64');
-    pendant(x0 + 470, 340, '#3a6ab0', n); pendant(x0 + 860, 340, '#3a6ab0', n);
-    text('Toko Buku', x0 + 600, 395, 20, '#3a6ab0');
-    floorBoards(r, '#c99a6a', '#b8895a');
-  } else if (id === 'hotel') {
-    for (let k = 0; k < 8; k++) rect(x0 + 40 + k * 185, 60, 10, 340, '#e2c78a');
-    rect(x0, 400, w, 8, '#c9a24a');
-    // the stage
-    rect(x0 + 700, 0, 520, 70, '#5a2a3a'); rect(x0 + 690, 70, 540, 10, '#c9a24a');
-    rect(x0 + 690, 80, 70, 320, '#b8304f'); rect(x0 + 1160, 80, 70, 320, '#b8304f');
-    rect(x0 + 760, 330, 400, 60, '#ff5f96');
-    text(state.day === LAST_DAY ? 'PROM NIGHT ♥ TONIGHT' : 'PROM NIGHT ♥ SUNDAY', x0 + 960, 360, 18, '#ffffff');
-    // chandeliers
-    for (const cxh of [x0 + 400, x0 + 960]) {
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      const g = ctx.createRadialGradient(sx(cxh), sy(330), 0, sx(cxh), sy(330), 220 * S);
-      g.addColorStop(0, 'rgba(255,230,170,0.45)'); g.addColorStop(1, 'rgba(255,210,140,0)');
-      ctx.fillStyle = g; ctx.fillRect(sx(cxh - 230), sy(560), 460 * S, 460 * S); ctx.restore();
-      for (let k = -3; k <= 3; k++) { ctx.fillStyle = '#fff3c8'; ctx.beginPath(); ctx.arc(sx(cxh + k * 16), sy(320 - Math.abs(k) * 6 + Math.sin(t * 2 + k) * 1.5), 5 * S, 0, Math.PI * 2); ctx.fill(); }
-      rect(cxh - 60, 340, 120, 6, '#c9a24a');
-    }
-    // piano and round tables with white cloths
-    const px = x0 + 330;
-    rect(px - 70, 50, 150, 40, '#141018'); rect(px - 70, 0, 8, 50, '#141018'); rect(px + 64, 0, 8, 50, '#141018');
-    for (let k = 0; k < 12; k++) rect(px - 60 + k * 11, 82, 9, 8, '#ffffff');
-    for (const tx of [x0 + 560, x0 + 1340]) { rect(tx - 55, 0, 110, 66, '#ffffff'); rect(tx - 55, 66, 110, 6, '#f0e6d8'); ctx.fillStyle = '#ff7aa8'; ctx.beginPath(); ctx.arc(sx(tx), sy(84), 10 * S, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = '#7a2a3a'; ctx.fillRect(sx(x0), sy(0), w * S, H);
-    ctx.fillStyle = '#c9a24a'; ctx.fillRect(sx(x0), sy(0), w * S, 4 * S);
-  } else if (id === 'mall') {
-    const shops = [['Crepes', '#ff9fc2', 330], ['Photo Booth', '#5fd8ff', 640], ['Fashion', '#c8a0ff', 1250]];
-    for (const [nm, col, off] of shops) {
-      rect(x0 + off - 110, 0, 220, 280, '#ffffff'); rect(x0 + off - 100, 0, 200, 220, darker(col, 0.95));
-      rect(x0 + off - 110, 280, 220, 40, col); text(nm, x0 + off, 300, 16, '#3a2a50');
-      rect(x0 + off - 70, 0, 140, 150, 'rgba(255,255,255,0.45)');
-    }
-    // escalator
-    ctx.fillStyle = '#b8b0c8'; ctx.beginPath(); ctx.moveTo(sx(x0 + 760), sy(0)); ctx.lineTo(sx(x0 + 840), sy(0)); ctx.lineTo(sx(x0 + 900), sy(260)); ctx.lineTo(sx(x0 + 820), sy(260)); ctx.fill();
-    // the open-mic stage
-    rect(x0 + 940, 0, 240, 40, '#3a2050'); rect(x0 + 930, 40, 260, 8, '#ffd98a');
-    rect(x0 + 950, 260, 220, 50, '#3a2050'); text('OPEN MIC ♪', x0 + 1060, 285, 16, '#ffd98a');
-    ctx.strokeStyle = '#2a2a30'; ctx.lineWidth = 3 * S; ctx.beginPath(); ctx.moveTo(sx(x0 + 1100), sy(40)); ctx.lineTo(sx(x0 + 1100), sy(120)); ctx.stroke();
-    ctx.fillStyle = '#2a2a30'; ctx.beginPath(); ctx.arc(sx(x0 + 1100), sy(124), 6 * S, 0, Math.PI * 2); ctx.fill();
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = 'rgba(255,240,180,0.13)'; ctx.beginPath(); ctx.moveTo(sx(x0 + 1040), sy(420)); ctx.lineTo(sx(x0 + 1080), sy(420)); ctx.lineTo(sx(x0 + 1170), sy(0)); ctx.lineTo(sx(x0 + 950), sy(0)); ctx.fill(); ctx.restore();
-    text('BINTANG MALL', x0 + 700, 395, 20, '#ff5f96');
-    floorBoards(r, '#ddd5e6', '#cbc2d6', 90);
+  const a = Math.max(x0, Math.floor(camX / 48) * 48), b = Math.min(x1, camX + viewW() + 48);
+  const c0 = Math.max(y0, Math.floor(camY / 48) * 48), d = Math.min(y1, camY + viewH() + 48);
+  for (let x = a; x < b; x += 48) for (let y = c0; y < d; y += 48) {
+    const h = ((x * 73856093) ^ (y * 19349663)) >>> 0;
+    if (h % 3) continue;
+    const ox = (h >> 4) % 40, oy = (h >> 10) % 40;
+    ctx.fillRect(sx(x + ox), sy(y + oy), 3 * S, 7 * S); ctx.fillRect(sx(x + ox + 5), sy(y + oy + 2), 3 * S, 5 * S);
   }
-  // the way out
-  rect(x0 + 60, 0, 60, 130, '#5a3a2a'); rect(x0 + 66, 6, 48, 118, mix('#bfe2ff', '#ffc89a', q));
-  rect(x0 + 66, 138, 48, 18, '#3a8a5a'); text('EXIT', x0 + 90, 147, 10, '#ffffff');
+}
+function drawGround(q, t) {
+  const grass = mix('#8fd06e', '#7aa860', q);
+  ctx.fillStyle = grass; ctx.fillRect(0, 0, W, H);
+  grassTufts(0, 0, MAP_W, SEA_Y, mix('#76b85a', '#668f50', q));
+  // campus paths
+  R(52, 42, 1396, 258, mix('#d8d0c0', '#c8b8a8', q)); // behind the school: concrete
+  R(700, 560, 120, 330, mix('#e8dcc8', '#d8c0a8', q)); // front path
+  R(1180, 600, 200, 290, mix('#e8dcc8', '#d8c0a8', q)); // path to the gate
+  R(52, 300, 168, 300, mix('#e0d6c4', '#d0bea8', q)); R(1300, 300, 148, 300, mix('#e0d6c4', '#d0bea8', q)); // round the sides
+  // flower beds in the courtyard
+  for (const [fx2, fy] of [[260, 640], [900, 640], [260, 820], [900, 820]]) {
+    RR(fx2, fy, 160, 40, 10, mix('#7a5a3a', '#6a4a3a', q));
+    for (let k = 0; k < 7; k++) C(fx2 + 14 + k * 22, fy + 20, 7, ['#ff7aa8', '#ffd95f', '#ffffff', '#c8a0ff'][k % 4]);
+  }
+  // football field
+  R(80, 1110, 1340, 570, mix('#6cbf5a', '#5a9a50', q));
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 4 * S;
+  ctx.strokeRect(sx(110), sy(1140), 1280 * S, 510 * S);
+  ctx.beginPath(); ctx.moveTo(sx(750), sy(1140)); ctx.lineTo(sx(750), sy(1650)); ctx.stroke();
+  ctx.beginPath(); ctx.arc(sx(750), sy(1395), 70 * S, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeRect(sx(110), sy(1300), 120 * S, 190 * S); ctx.strokeRect(sx(1270), sy(1300), 120 * S, 190 * S);
+  // park paths
+  ctx.strokeStyle = mix('#e8dcc8', '#d8c0a8', q); ctx.lineWidth = 34 * S; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(sx(1520), sy(1080)); ctx.quadraticCurveTo(sx(2050), sy(1350), sx(2060), sy(1720)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(sx(2050), sy(1400)); ctx.quadraticCurveTo(sx(2350), sy(1450), sx(2600), sy(1300)); ctx.stroke();
+  // night market square
+  R(2650, 1080, 850, 640, mix('#d6c8b4', '#c4ae9c', q));
+  R(3500, 1080, 900, 640, mix('#cfc8c0', '#bfb0a8', q));
+  ctx.strokeStyle = mix('#e8dcc8', '#d8c0a8', q); ctx.beginPath(); ctx.moveTo(sx(3660), sy(1080)); ctx.lineTo(sx(3660), sy(1720)); ctx.stroke();
+  // the main road and pavements
+  R(0, 890, MAP_W, 30, mix('#e9ddd2', '#e2c3b0', q));
+  R(0, ROAD_Y1, MAP_W, 30, mix('#e9ddd2', '#e2c3b0', q));
+  R(0, ROAD_Y0, MAP_W, ROAD_Y1 - ROAD_Y0, mix('#5c5d6e', '#4a3f5a', q));
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  for (let x = Math.floor(camX / 120) * 120; x < camX + viewW() + 120; x += 120) ctx.fillRect(sx(x), sy(978), 60 * S, 5 * S);
+  for (const cx of [1280, 2620, 3660]) for (let k = 0; k < 6; k++) R(cx - 50, ROAD_Y0 + 6 + k * 19, 100, 10, 'rgba(255,255,255,0.85)');
+  // the railway behind the station
+  R(3200, 400, 1200, 120, mix('#a8a098', '#8a7a78', q));
+  for (let x = 3200; x < MAP_W; x += 26) R(x, 420, 10, 80, '#6a4a3a');
+  R(3200, 432, 1200, 6, '#8a90a0'); R(3200, 482, 1200, 6, '#8a90a0');
+  // the river and its bridges
+  const wave = Math.sin(t * 1.5) * 3;
+  R(0, RIVER_Y0, MAP_W, RIVER_Y1 - RIVER_Y0, mix('#5fb0e0', '#8a70b8', q));
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  for (let x = Math.floor(camX / 90) * 90; x < camX + viewW() + 90; x += 90) ctx.fillRect(sx(x + wave * 4), sy(RIVER_Y0 + 30 + ((x / 90) % 3) * 25), 36 * S, 4 * S);
+  for (const [a, b] of BRIDGES) { R(a, RIVER_Y0 - 10, b - a, RIVER_Y1 - RIVER_Y0 + 20, '#a8784a'); for (let x = a; x < b; x += 20) R(x, RIVER_Y0 - 10, 3, RIVER_Y1 - RIVER_Y0 + 20, '#8a5a3a'); R(a, RIVER_Y0 - 10, 8, RIVER_Y1 - RIVER_Y0 + 20, '#6a4228'); R(b - 8, RIVER_Y0 - 10, 8, RIVER_Y1 - RIVER_Y0 + 20, '#6a4228'); }
+  // the beach and the sea
+  R(0, RIVER_Y1, MAP_W, SEA_Y - RIVER_Y1, mix('#f4e2b0', '#e8c49a', q));
+  R(0, SEA_Y - 40, MAP_W, 40, mix('#e8cf96', '#d8b088', q));
+  const sea = ctx.createLinearGradient(0, sy(SEA_Y), 0, sy(MAP_H));
+  sea.addColorStop(0, mix('#5fc8e0', '#c87aa0', q)); sea.addColorStop(1, mix('#2a78c0', '#5a3a8a', q));
+  ctx.fillStyle = sea; ctx.fillRect(sx(0), sy(SEA_Y), MAP_W * S, (MAP_H - SEA_Y) * S);
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 4 * S;
+  ctx.beginPath();
+  for (let x = Math.floor(camX / 40) * 40 - 40; x < camX + viewW() + 40; x += 40) ctx.lineTo(sx(x), sy(SEA_Y + 6 + Math.sin(t * 2 + x * 0.05) * 5));
+  ctx.stroke();
+  // the balcony terrace
+  R(3090, 690, 190, 200, '#b8885a');
+  for (let y = 690; y < 890; y += 22) R(3090, y, 190, 2, '#9a6a44');
 }
 
-function drawCar(x, h, col, dir) {
+/** a building from the front, Stardew-style: roof on top, front wall below */
+function drawBuilding(b, q, n, t) {
+  if (!onScreen(b.x, b.y, b.w, b.h)) return;
+  const roofH = b.h - b.face;
+  // shadow
+  ctx.fillStyle = 'rgba(30,20,40,0.18)'; ctx.fillRect(sx(b.x + 10), sy(b.y + 14), b.w * S, b.h * S);
+  // roof
+  R(b.x - 8, b.y - 8, b.w + 16, roofH + 16, darker(b.roof, 0.85));
+  R(b.x, b.y, b.w, roofH, b.roof);
+  for (let y = b.y + 18; y < b.y + roofH; y += 22) R(b.x, y, b.w, 3, darker(b.roof, 0.8));
+  R(b.x, b.y + roofH - 10, b.w, 10, darker(b.roof, 0.7));
+  if (b.id === 'school') { R(b.x + b.w / 2 - 40, b.y + 30, 80, 70, '#e8eef7'); C(b.x + b.w / 2, b.y + 64, 26, '#ffffff'); ctx.strokeStyle = '#2a2a38'; ctx.lineWidth = 3 * S; ctx.beginPath(); ctx.moveTo(sx(b.x + b.w / 2), sy(b.y + 64)); ctx.lineTo(sx(b.x + b.w / 2), sy(b.y + 46)); ctx.moveTo(sx(b.x + b.w / 2), sy(b.y + 64)); ctx.lineTo(sx(b.x + b.w / 2 + 12), sy(b.y + 64)); ctx.stroke(); }
+  // front wall
+  const fy = b.y + roofH;
+  R(b.x, fy, b.w, b.face, b.wall);
+  R(b.x, fy + b.face - 10, b.w, 10, darker(b.wall, 0.82));
+  // windows
+  const lit = n > 0 || b.neon;
+  const winCol = lit ? `rgba(255,${b.neon ? 160 : 214},${b.neon ? 210 : 140},${0.65 + 0.35 * Math.max(n, b.neon ? 0.6 : 0)})` : mix('#9fd0ff', '#ffc89a', q);
+  const rows = b.tall ? 2 : 1;
+  for (let rI = 0; rI < rows; rI++) for (let x = b.x + 24; x < b.x + b.w - 50; x += 70) {
+    if (Math.abs(x + 20 - b.door) < 60) continue;
+    R(x, fy + 16 + rI * 60, 42, 40, '#ffffff'); R(x + 3, fy + 19 + rI * 60, 36, 34, winCol);
+  }
+  // door and sign
+  if (!b.open) { R(b.door - 26, fy + b.face - 74, 52, 64, '#5a3a2a'); R(b.door - 21, fy + b.face - 69, 42, 59, n > 0 ? 'rgba(255,214,140,0.95)' : mix('#c8a878', '#b8906a', q)); }
+  else { R(b.door - 60, fy + b.face - 80, 120, 70, '#2a2a38'); }
+  if (b.awning) for (let k = 0; k < 6; k++) R(b.door - 60 + k * 20, fy + b.face - 92, 20, 14, k % 2 ? '#ffffff' : b.awning);
+  RR(b.x + b.w / 2 - Math.min(b.w * 0.4, 130), fy - 2 - (b.tall ? 0 : 0), Math.min(b.w * 0.8, 260), 28, 8, b.signCol);
+  text(b.sign, b.x + b.w / 2, fy + 12, b.tall ? 15 : 13, '#ffffff');
+  if (n > 0.15) glow(b.door, fy + b.face, 110, 0.3 * n);
+  if (b.neon) glow(b.x + b.w / 2, fy + 12, 160, 0.18 + 0.08 * Math.sin(t * 3), '255,95,150');
+}
+function drawTree(x, y, q, t, sakura) {
+  if (!onScreen(x - 80, y - 170, 160, 190)) return;
+  ctx.fillStyle = 'rgba(30,20,40,0.18)'; ctx.beginPath(); ctx.ellipse(sx(x), sy(y), 52 * S, 16 * S, 0, 0, Math.PI * 2); ctx.fill();
+  R(x - 9, y - 70, 18, 72, '#6a4a3a');
+  const sway = Math.sin(t * 0.8 + x) * 2;
+  // see-through leaves when someone is standing behind the tree
+  const behind = !state.room && state.y < y && state.y > y - 190 && Math.abs(state.x - x) < 80;
+  ctx.globalAlpha = behind ? 0.45 : 1;
+  const cols = sakura ? [mix('#ea8ab2', '#e07aa6', q), mix('#ffc6db', '#ffb8d2', q), mix('#fff0f5', '#ffe4ef', q)] : [mix('#4f9a46', '#3f7040', q), mix('#68b85a', '#4f8a4a', q), mix('#8fd06e', '#6aa060', q)];
+  for (const [k, col] of cols.entries()) for (const [dx, dy, r] of [[-34, -96, 40], [30, -100, 40], [0, -128, 46], [-6, -80, 38]]) C(x + dx * (1 - k * 0.18) + sway, y + dy - k * 6, r * (1 - k * 0.28), col);
+  ctx.globalAlpha = 1;
+}
+function drawPalm(x, y, q, t) {
+  if (!onScreen(x - 80, y - 170, 160, 190)) return;
+  ctx.fillStyle = 'rgba(30,20,40,0.15)'; ctx.beginPath(); ctx.ellipse(sx(x), sy(y), 40 * S, 12 * S, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#8a6a4a'; ctx.lineWidth = 12 * S; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(sx(x), sy(y)); ctx.quadraticCurveTo(sx(x + 20), sy(y - 70), sx(x + 8), sy(y - 140)); ctx.stroke();
+  const s = Math.sin(t + x) * 0.08;
+  ctx.fillStyle = mix('#3f9a46', '#3a6a40', q);
+  for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2 + s; ctx.beginPath(); ctx.ellipse(sx(x + 8 + Math.cos(a) * 34), sy(y - 140 + Math.sin(a) * 16), 38 * S, 10 * S, a, 0, Math.PI * 2); ctx.fill(); }
+}
+function drawStall(s, q, n, t) {
+  if (!onScreen(s.x - 20, s.y - 60, 160, 140)) return;
+  R(s.x + 6, s.y + 20, 98, 40, '#8a5a3a');
+  R(s.x, s.y - 30, 110, 50, s.col);
+  for (let k = 0; k < 5; k++) R(s.x + k * 22, s.y + 14, 22, 10, k % 2 ? '#ffffff' : s.col);
+  text(s.name, s.x + 55, s.y - 6, 10, '#ffffff');
+  if (afterSchool() && n + lateness() > 0.3) glow(s.x + 55, s.y + 30, 90, 0.25);
+}
+function drawBits(q, n, t) {
+  // things on the ground that are not sorted by depth: benches, bus stop, telescope, goals
+  R(1475, 860, 70, 10, '#3a5aa8'); R(1478, 870, 6, 40, '#5a6070'); R(1536, 870, 6, 40, '#5a6070'); text('BUS', 1510, 850, 10, '#3a5aa8');
+  R(560, 790, 90, 14, '#a86a44'); // courtyard bench
+  R(1780, 1400, 90, 14, '#a86a44'); // park bench
+  R(2460, 1600, 6, 40, '#4a4458'); R(2448, 1600, 30, 10, '#e8eef7'); // Nayla's telescope
+  R(80, 1340, 20, 110, '#ffffff'); R(1400, 1340, 20, 110, '#ffffff'); // goals
+  // the lifeguard tower and a surfboard on the beach
+  R(2980, 2140, 80, 60, '#e8504f'); R(2985, 2200, 6, 60, '#8a6a4a'); R(3049, 2200, 6, 60, '#8a6a4a');
+  RR(3170, 2210, 22, 90, 11, '#f0d090');
+  // string lights over the night market
+  for (const y of [1145, 1395]) for (let x = 2690; x < 3450; x += 26) {
+    const on = n + lateness() * 0.6;
+    C(x, y + Math.sin(x * 0.07) * 4, 4, `rgba(255,${200 + ((x / 26) % 3) * 20},150,${0.5 + on * 0.5})`);
+  }
+  // fairy lights on the balcony
+  for (let x = 3095; x < 3280; x += 16) C(x, 700 + Math.sin(x) * 3, 3.5, `rgba(255,220,160,${0.5 + n * 0.5 * (0.6 + 0.4 * Math.sin(t * 3 + x))})`);
+  text('♥ BALCONY ♥', 3185, 720, 10, '#ffffff');
+  // street lamps
+  for (const x of [1450, 1880, 2540, 3300, 3780, 4300]) { R(x - 3, 850, 6, 50, '#3a3448'); C(x, 846, 8, n > 0.1 ? `rgba(255,230,160,${0.6 + n * 0.4})` : '#d8d0c8'); if (n > 0.1) glow(x, 870, 160, 0.4 * n); }
+  // the roof stairs
+  R(1300, 380, 36, 150, '#9aa0b0'); for (let y = 390; y < 530; y += 14) R(1300, y, 36, 4, '#7a8090');
+  text('ROOF', 1318, 372, 10, '#5a6a7a');
+}
+
+/* ---- the train, now and then ---- */
+let trainX = -2000;
+function drawTrain(dt) {
+  trainX += dt * 520;
+  if (trainX > MAP_W + 2400) trainX = -2600 - Math.random() * 3000;
+  if (!onScreen(trainX, 410, 1300, 100)) return;
+  for (let k = 0; k < 4; k++) { const x = trainX + k * 330; RR(x, 418, 310, 70, 12, k ? '#e8eef7' : '#e8504f'); R(x, 438, 310, 8, '#3a5aa8'); for (let w = 0; w < 6; w++) R(x + 20 + w * 48, 454, 30, 20, 'rgba(120,160,220,0.9)'); }
+}
+
+/* ---- cars ---- */
+const cars = [];
+let nextCar = 2;
+function drawCar(x, y, col, dir) {
   ctx.save();
-  ctx.translate(sx(x), sy(h));
+  ctx.translate(sx(x), sy(y));
   ctx.scale(S * dir, S);
-  ctx.fillStyle = col;
-  ctx.beginPath(); ctx.roundRect(-90, -52, 180, 36, 10); ctx.fill();
-  ctx.beginPath(); ctx.roundRect(-50, -82, 100, 34, 12); ctx.fill();
-  ctx.fillStyle = 'rgba(200,230,255,0.9)';
-  ctx.fillRect(-42, -76, 38, 24); ctx.fillRect(4, -76, 38, 24);
-  ctx.fillStyle = '#ffeaa0'; ctx.fillRect(84, -44, 8, 10);
-  ctx.fillStyle = '#2a2a38';
-  ctx.beginPath(); ctx.arc(-55, -14, 15, 0, Math.PI * 2); ctx.arc(55, -14, 15, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(30,20,40,0.25)'; ctx.fillRect(-46, -12, 96, 40);
+  ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(-50, -22, 100, 44, 10); ctx.fill();
+  ctx.fillStyle = darker(col, 0.8); ctx.beginPath(); ctx.roundRect(-22, -18, 44, 36, 6); ctx.fill();
+  ctx.fillStyle = 'rgba(200,230,255,0.95)'; ctx.fillRect(18, -16, 10, 32); ctx.fillRect(-28, -14, 6, 28);
+  ctx.fillStyle = '#ffeaa0'; ctx.fillRect(46, -18, 5, 8); ctx.fillRect(46, 10, 5, 8);
   ctx.restore();
 }
-function updateCars(dt) {
-  if (!road && afterSchool()) {
-    nextCar -= dt;
-    if (nextCar <= 0) {
-      const dir = Math.random() < 0.5 ? 1 : -1;
-      cars.push({ x: dir > 0 ? camX - 300 : camX + viewW() + 300, dir, speed: 300 + Math.random() * 200, col: ['#e8504f', '#3a5aa8', '#ffcf3f', '#e8eef7', '#4f8a46'][Math.floor(Math.random() * 5)] });
-      nextCar = 2 + Math.random() * 4;
-    }
+function updateCars(dt, draw) {
+  nextCar -= dt;
+  if (nextCar <= 0 && !road) {
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    cars.push({ x: dir > 0 ? camX - 300 : camX + viewW() + 300, y: dir > 0 ? 1010 : 950, dir, speed: 260 + Math.random() * 180, col: ['#e8504f', '#3a5aa8', '#ffcf3f', '#e8eef7', '#4f8a46'][Math.floor(Math.random() * 5)] });
+    nextCar = 1.5 + Math.random() * 3;
   }
   for (let i = cars.length - 1; i >= 0; i--) {
     const c = cars[i];
     c.x += c.dir * c.speed * dt;
-    if (c.x < camX - 600 || c.x > camX + viewW() + 600) { cars.splice(i, 1); continue; }
-    if (c.x > TOWN) drawCar(c.x, c.dir > 0 ? -100 : -50, c.col, c.dir);
+    if (c.x < camX - 700 || c.x > camX + viewW() + 700) { cars.splice(i, 1); continue; }
+    if (draw) drawCar(c.x, c.y, c.col, c.dir);
   }
 }
 
+/* ---- inside the rooms ---- */
+function roomWall(r, col, trim) {
+  R(0, 0, r.w, WALL_H, col);
+  R(0, WALL_H - 14, r.w, 14, trim);
+  R(-24, -40, 24, r.h + 80, '#2a2030'); R(r.w, -40, 24, r.h + 80, '#2a2030'); R(-24, -40, r.w + 48, 40, '#2a2030'); R(-24, r.h, r.w + 48, 40, '#2a2030');
+}
+function floor(r, col, line, step = 60) {
+  R(0, WALL_H, r.w, r.h - WALL_H, col);
+  ctx.fillStyle = line;
+  for (let x = 0; x < r.w; x += step) ctx.fillRect(sx(x), sy(WALL_H), 2 * S, (r.h - WALL_H) * S);
+}
+function exitMat(r) {
+  R(r.door - 50, r.h - 16, 100, 16, '#8a3a3a');
+  text('EXIT ▼', r.door, r.h - 8, 9, '#ffffff');
+}
+function furniture(list, col, top) { for (const [x, y, w, h] of list) { R(x, y + 8, w, h, 'rgba(30,20,40,0.18)'); R(x, y, w, h, col); if (top) R(x, y, w, 8, top); } }
+function drawRoom(r, q, n, t) {
+  ctx.fillStyle = '#140f1e'; ctx.fillRect(0, 0, W, H);
+  const id = state.room;
+  if (id === 'school') {
+    floor(r, '#c99a6a', '#b8895a');
+    roomWall(r, '#f5ecd8', '#d8ccb8');
+    // classroom
+    R(40, 18, 340, 84, '#2f5a46'); R(36, 98, 348, 6, '#a8865a');
+    const left = DAYS.length - state.day;
+    text(left > 1 ? `${left} days until college!` : 'PROM TONIGHT!', 210, 48, 17, '#f4f1e6');
+    text('PACT: a crush before college', 210, 76, 11, '#ffd98a', 700);
+    R(400, 22, 90, 70, '#ffffff'); R(404, 26, 82, 62, mix('#9fd0ff', '#ffc89a', q));
+    furniture([[210, 160, 140, 40]], '#8a6a4a', '#a8865a');
+    furniture(ROOMS.school.solids.slice(4, 13), '#c99a6a', '#e0b880');
+    text('12-A', 470, 140, 12, '#8a7a6a');
+    // hallway
+    for (let k = 0; k < 9; k++) R(540 + k * 38, 22, 34, 90, k % 2 ? '#5a8ad8' : '#6a9ae6');
+    R(560, 140, 140, 70, '#c99a6a'); R(566, 146, 128, 58, '#f6e6c6'); text('PROM', 630, 166, 14, '#e8417a'); text('Sun · Grand Bintang', 630, 188, 9, '#3a2a50', 700);
+    // library
+    furniture(ROOMS.school.solids.slice(13, 17), '#8a5a3a', null);
+    for (const [x, y] of [[940, 170], [1170, 170], [940, 300], [1170, 300]]) for (let k = 0; k < 15; k++) R(x + 6 + k * 12, y + 6, 9, 26, ['#e8504f', '#3a5aa8', '#ffcf3f', '#4f8a46', '#7a5bb5'][k % 5]);
+    furniture([ROOMS.school.solids[17]], '#a8784a', '#c99a6a');
+    text('Quiet please', 1150, 60, 14, '#8a6a4a', 700);
+    // canteen
+    furniture([ROOMS.school.solids[18]], '#c4814e', '#e9b88a');
+    for (const px of [1520, 1620, 1720, 1820]) C(px, 160, 16, '#9aa0b0');
+    R(1500, 16, 300, 92, '#3a3040'); text('MENU · Bakso 10k · Mie ayam 12k · Es teh 3k', 1650, 50, 10, '#ffffff', 700); text('Cheese bakso NEW!', 1650, 80, 11, '#ff9fc2', 700);
+    furniture(ROOMS.school.solids.slice(19), '#e8dcc8', '#ffffff');
+    furniture(ROOMS.school.solids.slice(0, 3), '#e6eef7', '#d8ccb8');
+  } else if (id === 'roof') {
+    R(0, WALL_H, r.w, r.h - WALL_H, '#c9c2bc');
+    for (let x = 0; x < r.w; x += 80) R(x, WALL_H, 2, r.h, '#b8b0aa');
+    R(0, 0, r.w, WALL_H, mix('#8fc8ff', '#ff9a8a', q)); // sky beyond the fence
+    for (let x = 0; x < r.w; x += 16) R(x, WALL_H - 60, 3, 60, '#7a8a9a');
+    R(0, WALL_H - 62, r.w, 5, '#5a6a7a');
+    R(-24, 0, 24, r.h, '#2a2030'); R(r.w, 0, 24, r.h, '#2a2030'); R(-24, r.h, r.w + 48, 40, '#2a2030');
+    furniture([ROOMS.roof.solids[0]], '#a8b8c8', '#c8d8e8'); text('WATER', 725, 175, 12, '#5a6a7a');
+    furniture([ROOMS.roof.solids[1]], '#a86a44', '#c48a5a');
+    R(326, 250, 6, 40, '#4a4458'); R(310, 246, 40, 10, '#e8eef7');
+    R(r.door - 50, r.h - 16, 100, 16, '#6a6a7a'); text('STAIRS ▼', r.door, r.h - 8, 9, '#ffffff');
+    return;
+  } else if (id === 'cafe') {
+    floor(r, '#a8754a', '#94653e');
+    roomWall(r, '#f2e2c8', '#8a5a3a');
+    R(160, 16, 300, 90, '#2e3a32'); text('MENU', 310, 36, 15, '#ffd98a'); text('Kopi susu 18k · Iced Milo 15k', 310, 64, 10, '#ffffff', 700); text('Matcha latte 20k', 310, 86, 10, '#ffffff', 700);
+    for (const wx of [540, 680]) { R(wx, 20, 110, 80, '#ffffff'); R(wx + 4, 24, 102, 72, mix('#9fd0ff', '#ffc89a', q)); }
+    furniture([ROOMS.cafe.solids[0]], '#6a4228', '#c99a6a');
+    R(180, 150, 60, 36, '#9aa0b0');
+    for (const [k, col] of ['#ff9fc2', '#ffd98a', '#9fe0ff'].entries()) C(330 + k * 40, 186, 10, col);
+    for (const s of ROOMS.cafe.solids.slice(1)) { C(s[0] + 40, s[1] + 35, 40, 'rgba(30,20,40,0.15)'); C(s[0] + 40, s[1] + 30, 38, '#c99a6a'); C(s[0] + 40, s[1] + 30, 10, '#ffffff'); }
+    for (const px of [140, 380, 620]) glow(px, 200, 160, 0.25);
+    text('Kopi Senja ☕', 410, 134, 12, '#6a4228');
+  } else if (id === 'games') {
+    floor(r, '#3a2e5a', '#33284f', 90);
+    roomWall(r, '#2a1e4a', '#ff5f96');
+    text('★ GAME CENTER ★', r.w / 2, 40, 18, '#ff9fc2');
+    furniture([ROOMS.games.solids[0]], '#ff9fc2', '#ffc0d8');
+    R(70, 150, 120, 70, 'rgba(220,240,255,0.55)'); for (let k = 0; k < 6; k++) C(85 + k * 18, 205, 8, ['#ffd95f', '#9fe0ff', '#ffffff'][k % 3]);
+    text('CLAW', 130, 248, 11, '#ffffff');
+    for (const [k, s] of ROOMS.games.solids.slice(1).entries()) { furniture([s], ['#3a5aa8', '#e8504f', '#4f8a46', '#7a5bb5', '#ff8a3a'][k], null); ctx.fillStyle = `hsl(${(t * 60 + k * 70) % 360},80%,62%)`; ctx.fillRect(sx(s[0] + 10), sy(s[1] + 10), 52 * S, 34 * S); }
+    glow(r.w / 2, 300, 380, 0.12, '255,95,150');
+  } else if (id === 'books') {
+    floor(r, '#c99a6a', '#b8895a');
+    roomWall(r, '#e8eef7', '#3a6ab0');
+    text('Toko Buku', r.w / 2, 40, 18, '#3a6ab0');
+    furniture(ROOMS.books.solids.slice(0, 4), '#8a5a3a', null);
+    for (const [x, y] of ROOMS.books.solids.slice(0, 4)) for (let k = 0; k < 21; k++) R(x + 6 + k * 12, y + 6, 9, 26, ['#e8504f', '#3a5aa8', '#ffcf3f', '#4f8a46', '#7a5bb5'][(k + y) % 5]);
+    text('POETRY ♥', 190, 140, 11, '#3a6ab0'); text('MANGA', 530, 140, 11, '#3a6ab0');
+    furniture([ROOMS.books.solids[4]], '#c4814e', '#e09a64');
+    R(560, 20, 120, 80, '#ffffff'); R(564, 24, 112, 72, mix('#9fd0ff', '#ffc89a', q));
+  } else if (id === 'hotel') {
+    floor(r, '#7a2a3a', '#6a2232', 100);
+    roomWall(r, '#f3e6cf', '#c9a24a');
+    furniture([ROOMS.hotel.solids[0]], '#5a2a3a', '#c9a24a');
+    R(330, 16, 60, 230, '#b8304f'); R(790, 16, 60, 230, '#b8304f');
+    RR(420, 24, 340, 50, 8, '#ff5f96'); text(state.day === LAST_DAY ? 'PROM NIGHT ♥ TONIGHT' : 'PROM NIGHT ♥ SUNDAY', 590, 50, 15, '#ffffff');
+    furniture([ROOMS.hotel.solids[1]], '#141018', null); for (let k = 0; k < 12; k++) R(100 + k * 13, 284, 11, 14, '#ffffff');
+    for (const s of ROOMS.hotel.solids.slice(2)) { C(s[0] + 45, s[1] + 40, 46, 'rgba(30,20,40,0.2)'); C(s[0] + 45, s[1] + 34, 44, '#ffffff'); C(s[0] + 45, s[1] + 34, 10, '#ff7aa8'); }
+    for (const cx of [300, 880]) { glow(cx, 330, 260, 0.35); C(cx, 330, 16, '#fff3c8'); }
+  } else if (id === 'mall') {
+    floor(r, '#ddd5e6', '#cbc2d6', 90);
+    roomWall(r, '#f0eaf6', '#ff5f96');
+    for (const [nm, col, x0, w] of [['Crepes', '#ff9fc2', 60, 240], ['Photo Booth', '#5fd8ff', 340, 220], ['Fashion', '#c8a0ff', 600, 300]]) { R(x0, 20, w, 170, '#ffffff'); R(x0, 20, w, 30, col); text(nm, x0 + w / 2, 35, 12, '#3a2a50'); R(x0 + 20, 70, w - 40, 110, darker(col, 0.95)); }
+    furniture([ROOMS.mall.solids[0]], '#b8b0c8', '#d8d0e8'); text('▲', 680, 330, 16, '#ffffff');
+    RR(780, 260, 160, 140, 10, '#3a2050'); text('OPEN MIC ♪', 860, 280, 11, '#ffd98a');
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,240,180,0.12)'; ctx.beginPath(); ctx.moveTo(sx(840), sy(WALL_H)); ctx.lineTo(sx(880), sy(WALL_H)); ctx.lineTo(sx(940), sy(400)); ctx.lineTo(sx(780), sy(400)); ctx.fill(); ctx.restore();
+    text('BINTANG MALL', 330, 210, 13, '#ff5f96');
+  }
+  exitMat(r);
+}
+
 /* ------------------------------------------ event: a girl steps into the road */
-let road = null; // { c, x, carX, t, done }
+let road = null; // { c, x, y, carX, t, done }
 let roadDay = -1;
 function maybeStartRoadEvent(dt) {
-  if (road || state.room || roadDay === state.day || !afterSchool() || state.day === LAST_DAY || state.busy || state.ended || state.x < 4300 || state.x > BEACH) return;
-  // usually within ten seconds of reaching town, and for sure by 17:30
+  if (road || state.room || roadDay === state.day || !afterSchool() || state.day === LAST_DAY || state.busy || state.ended) return;
+  if (state.x < 1500 || Math.abs(state.y - 980) > 260) return; // only on the main street in town
+  // usually within ten seconds of reaching the street, and for sure by 17:30
   if (Math.random() > dt / 10 && state.clock < 17.5) return;
-  const pool = Object.values(CRUSHES).filter((c) => !c.secret && Math.abs(crushX(c) - state.x) > 300);
+  const pool = Object.values(CRUSHES).filter((c) => !c.secret && !(here(crushPos(c)) && dist(crushPos(c)) < 400));
   startRoadEvent(pool[Math.floor(Math.random() * pool.length)]);
 }
 function startRoadEvent(c) {
   roadDay = state.day;
-  road = { c, x: state.x + 240 * state.face, carX: state.x + 240 * state.face + 1300, t: 0, done: false };
+  const x = clamp(state.x + 160 * state.face, 200, MAP_W - 200);
+  road = { c, x, y: 955, carX: x + 1100, t: 0, done: false };
   state.busy = true;
   stage.right = null;
   $('save-btn').hidden = false;
@@ -1129,21 +901,18 @@ function startRoadEvent(c) {
   song.chime();
 }
 function drawRoadEvent(dt, t) {
-  if (!road) return;
+  if (!road || state.room) return;
   road.t += dt;
   const slow = road.saved ? 0.2 : 1;
-  if (!road.done) road.carX -= 400 * dt * slow;
-  // the girl looking at her phone in the middle of the road
-  const gx = road.saved ? road.x - 20 : road.x;
-  walker(road.c.name, { x: sx(gx), y: sy(road.saved ? 0 : -50), k: S, face: 1, look: road.c.look, t, phase: 0, moving: false, seed: 9 });
-  drawCar(road.carX, -50, '#e8304f', -1);
+  if (!road.done) road.carX -= 380 * dt * slow;
+  walker(road.c.name, { x: sx(road.saved ? road.x : road.x), y: sy(road.saved ? WALK_Y : road.y), k: S * CHAR_K, face: 1, look: road.c.look, t, phase: 0, moving: false, seed: 9 });
+  drawCar(road.carX, 950, '#e8304f', -1);
   if (!road.saved && !road.done) {
-    // warning marks and the prompt
-    text('!!', road.x, 150, 34, '#ff3f5f');
+    text('!!', road.x, road.y - 90, 30, '#ff3f5f');
     ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 3 * S;
-    for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(sx(road.carX + 100 + k * 30), sy(-70 - k * 8)); ctx.lineTo(sx(road.carX + 180 + k * 40), sy(-70 - k * 8)); ctx.stroke(); }
+    for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(sx(road.carX + 60 + k * 20), sy(935 + k * 10)); ctx.lineTo(sx(road.carX + 130 + k * 30), sy(935 + k * 10)); ctx.stroke(); }
   }
-  if (!road.done && road.carX - road.x < 130) finishRoad(false);
+  if (!road.done && road.carX - road.x < 70) finishRoad(false);
 }
 async function finishRoad(saved) {
   if (!road || road.done) return;
@@ -1154,7 +923,7 @@ async function finishRoad(saved) {
   const me = state.me.name;
   if (saved) {
     shock();
-    state.x = road.x - 60;
+    state.x = road.x - 50; state.y = WALK_Y;
     state.face = 1;
     await wait(900);
     if (!state.met.has(c.id)) await introCard(c);
@@ -1166,7 +935,7 @@ async function finishRoad(saved) {
     toast(`HERO! ${c.name} ♥ +3`);
     addSoul('bravery', 2);
     song.pickup();
-    fx.burst(sx(state.x), sy(110), reduced ? 8 : 20);
+    fx.burst(sx(state.x), sy(state.y - 60), reduced ? 8 : 20);
     closeDialog();
     await addAff(c, 3);
   } else {
@@ -1183,13 +952,21 @@ $('save-btn').addEventListener('click', () => finishRoad(true));
 window.addEventListener('keydown', (e) => { if (road && !road.done && e.key.toLowerCase() === 'f') { e.preventDefault(); finishRoad(true); } });
 
 /* ------------------------------------------------------ the crazy crush */
-let miraX = -9999;
+// Mira walks in your footsteps, a second behind you. Always.
+const mira = { on: false, x: 0, y: 0, room: null, face: 1, trail: [] };
 function updateMira(dt) {
-  if (state.day < 2 || !state.me || (isFinal() && topCrush()?.id !== 'mira')) { miraX = -9999; return; }
-  // she is always just a little behind you. always.
-  const target = state.x - 170 * state.face;
-  if (miraX < -1000) miraX = target - 400 * state.face;
-  miraX += (target - miraX) * Math.min(1, dt * 0.9);
+  if (state.day < 2 || !state.me || (isFinal() && topCrush()?.id !== 'mira') || state.missing) { mira.on = false; mira.trail.length = 0; return; }
+  mira.trail.push({ x: state.x, y: state.y, room: state.room || null });
+  if (mira.trail.length > 70) mira.trail.shift();
+  const p = mira.trail[0];
+  if (mira.trail.length < 70) { if (!mira.on) { mira.on = true; mira.x = p.x; mira.y = p.y + 140; mira.room = p.room; } }
+  mira.room = p.room;
+  if (mira.room === (state.room || null) && Math.hypot(state.x - mira.x, state.y - mira.y) < 75) { mira.moving = false; return; } // close enough. too close.
+  mira.moving = Math.hypot(p.x - mira.x, p.y - mira.y) > 1;
+  if (p.x !== mira.x) mira.face = p.x > mira.x ? 1 : -1;
+  mira.x += (p.x - mira.x) * Math.min(1, dt * 6);
+  mira.y += (p.y - mira.y) * Math.min(1, dt * 6);
+  mira.phase = (mira.phase || 0) + dt * 11;
 }
 
 async function crazyEnd(c) {
@@ -1469,50 +1246,53 @@ function walker(name, o) {
 }
 
 /* ------------------------------------------------------------- prompts */
+const CHAR_K = 0.56; // characters are about 72 world pixels tall
 let near = null;
 function interactables() {
-  const list = friendsHere.map((p) => ({ kind: 'friend', id: p.f.name, x: p.x, who: p.f }));
-  for (const c of Object.values(CRUSHES)) { const x = crushX(c); if (x > -1000) list.push({ kind: 'crush', id: c.id, x, who: c }); }
+  const list = friendsHere.filter(here).map((p) => ({ kind: 'friend', id: p.f.name, x: p.x, y: p.y, who: p.f }));
+  for (const c of Object.values(CRUSHES)) { const p = crushPos(c); if (here(p)) list.push({ kind: 'crush', id: c.id, x: p.x, y: p.y, who: c }); }
+  for (const th of THINGS) if ((th.room || null) === (state.room || null)) list.push({ kind: 'thing', id: th.name, x: th.x, y: th.y, who: { name: th.gift ? `${th.name} 🎁` : th.name }, th });
   if (state.room) {
     const r = ROOMS[state.room];
-    list.push({ kind: 'door', id: 'out', x: r.x0 + 90, who: { name: 'Go outside' }, room: null });
-    for (const th of THINGS) if (th.room === state.room) list.push({ kind: 'thing', id: th.name, x: r.x0 + th.off, who: { name: th.gift ? `${th.name} 🎁` : th.name }, th });
+    list.push({ kind: 'door', id: 'out', x: r.door, y: r.h - 20, who: { name: state.room === 'roof' ? 'Go downstairs' : 'Go outside' }, room: null });
   } else {
-    for (const [k, r] of Object.entries(ROOMS)) list.push({ kind: 'door', id: `in-${k}`, x: r.door, who: { name: r.enter || `Enter ${r.label}` }, room: k });
+    for (const b of BUILDINGS) if (b.room) list.push({ kind: 'door', id: `in-${b.room}`, x: b.door, y: b.y + b.h + 14, who: { name: `Enter ${ROOMS[b.room].label}` }, room: b.room });
+    list.push({ kind: 'door', id: 'in-roof', x: ROOF_STAIRS.x, y: ROOF_STAIRS.y, who: { name: ROOMS.roof.enter }, room: 'roof' });
   }
   return list;
 }
 function findNear() {
-  let best = null, bd = 80;
+  let best = null, bd = 85;
   const top = isFinal() ? topCrush()?.id : null;
   for (const n of interactables()) {
-    let d = Math.abs(n.x - state.x);
+    let d = Math.hypot(n.x - state.x, n.y - state.y);
     // the girl you came to see wins over whoever is standing next to her
-    if (n.kind === 'crush' && n.id === top) d = d < 130 ? 0 : d;
-    else if (n.kind === 'crush' && sceneReady(n.who)) d -= 25;
-    else if (n.kind === 'door' || n.kind === 'thing') d += 15; // people first
+    if (n.kind === 'crush' && n.id === top) d = d < 120 ? 0 : d;
+    else if (n.kind === 'crush' && sceneReady(n.who)) d -= 20;
+    else if (n.kind === 'door' || n.kind === 'thing') d += 12; // people first
     if (d < bd) { bd = d; best = n; }
   }
   return best;
 }
-function bubble(x, label, t, color) {
-  const bx = sx(x), by = sy(134) + Math.sin(t * 4) * 3;
-  ctx.font = `800 ${13 * S}px ${FONT}`;
-  const w = ctx.measureText(label).width + 22 * S;
+function bubble(x, y, label, t, color) {
+  const bx = sx(x), by = sy(y - 96) + Math.sin(t * 4) * 3;
+  ctx.font = `800 ${13 * Math.max(S, 0.8)}px ${FONT}`;
+  const k = Math.max(S, 0.8);
+  const w = ctx.measureText(label).width + 22 * k;
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.roundRect(bx - w / 2, by - 26 * S, w, 26 * S, 13 * S);
-  ctx.moveTo(bx - 6 * S, by); ctx.lineTo(bx + 6 * S, by); ctx.lineTo(bx, by + 7 * S);
+  ctx.roundRect(bx - w / 2, by - 26 * k, w, 26 * k, 13 * k);
+  ctx.moveTo(bx - 6 * k, by); ctx.lineTo(bx + 6 * k, by); ctx.lineTo(bx, by + 7 * k);
   ctx.fill();
   ctx.fillStyle = color;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, bx, by - 13 * S);
+  ctx.fillText(label, bx, by - 13 * k);
 }
-function heartMark(x, t) {
+function heartMark(x, y, t) {
   const k = S * (1 + Math.sin(t * 6) * 0.08);
   ctx.save();
-  ctx.translate(sx(x), sy(140) + Math.sin(t * 5) * 3);
+  ctx.translate(sx(x), sy(y - 92) + Math.sin(t * 5) * 3);
   ctx.scale(k, k);
   ctx.fillStyle = '#ff5f96';
   ctx.strokeStyle = '#ffffff';
@@ -1522,6 +1302,36 @@ function heartMark(x, t) {
   ctx.restore();
 }
 const sceneReady = (c) => state.seenDay[c.id] !== state.day;
+/** where the story wants you to go right now, as a point in the area you are in */
+function goalPoint() {
+  let target = null;
+  if (state.missing) target = placeNow();
+  else if (isFinal() && topCrush()) target = { room: null, ...HOTEL_BALCONY };
+  if (!target) return null;
+  if ((target.room || null) === (state.room || null)) return target;
+  if (state.room) { const r = ROOMS[state.room]; return { x: r.door, y: r.h - 20, door: true }; }
+  if (target.room === 'roof') return { ...ROOF_STAIRS, door: true };
+  const b = BUILDINGS.find((x) => x.room === target.room);
+  return b ? { x: b.door, y: b.y + b.h + 14, door: true } : null;
+}
+/** an arrow at the edge of the screen pointing where you need to go */
+function goalArrow(t) {
+  const g = goalPoint();
+  if (!g) return;
+  const px = sx(g.x), py = sy(g.y - 40);
+  const m = 46;
+  if (px > m && px < W - m && py > m && py < H - m) {
+    ctx.save(); ctx.translate(px, py - 70 * S + Math.sin(t * 5) * 6); ctx.fillStyle = '#ff3f5f';
+    ctx.beginPath(); ctx.moveTo(-12, -14); ctx.lineTo(12, -14); ctx.lineTo(0, 6); ctx.fill(); ctx.restore();
+    return;
+  }
+  const cx = W / 2, cy = H / 2, a = Math.atan2(py - cy, px - cx);
+  const r = Math.min((W / 2 - m) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - m) / Math.abs(Math.sin(a) || 1e-6));
+  ctx.save(); ctx.translate(cx + Math.cos(a) * r, cy + Math.sin(a) * r); ctx.rotate(a);
+  ctx.fillStyle = 'rgba(255,63,95,0.95)'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-12, -16); ctx.lineTo(-6, 0); ctx.lineTo(-12, 16); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
 
 /* ------------------------------------------------------------- dialogue */
 const dlg = $('dialog');
@@ -1661,7 +1471,7 @@ function toast(msg) {
 }
 function updateHud() {
   $('quest').textContent = `Day ${state.day + 1} · ${DAYS[state.day]} · ${clockText(state.clock)}`;
-  $('zone').textContent = zoneAt(state.x);
+  $('zone').textContent = zoneAt(state.x, state.y);
   const ul = $('hearts');
   ul.innerHTML = '';
   const top = topCrush();
@@ -1850,9 +1660,9 @@ const FIGHTS = [
   { day: 5, foe: 'bagas2', who: 'Bagas', place: 'roof' },
 ];
 const PLACES = {
-  back: { room: 'back', x: () => ROOMS.back.x0 + 880, where: 'behind the school', hint: 'The path to the back of the school is in the courtyard, next to the cherry tree.' },
-  station: { room: null, x: () => STATION + 420, where: 'at the train station', hint: 'The train station is in town, just past the Grand Bintang Hotel.' },
-  roof: { room: null, x: () => 3700, where: 'on the school roof', hint: 'The rooftop is right after the courtyard, next to the water tank.' },
+  back: { room: null, x: 760, y: 170, where: 'behind the school', hint: 'Walk round the side of the school building to the back. Follow the red arrow.' },
+  station: { room: null, x: 3480, y: 912, where: 'at the train station', hint: 'The station is east along the main street, past the Grand Bintang Hotel. Follow the red arrow.' },
+  roof: { room: 'roof', x: 560, y: 330, where: 'on the school roof', hint: 'The stairs to the roof are on the right side of the school building. Follow the red arrow.' },
 };
 const BAGAS_LOOK = look({ hair: '#1a1416', hairHi: '#3a2c2c', style: 'messy', top: '#c8303a', topSh: '#a02028', tie: '#7a2a3a', skin: '#d9a07a' });
 const KEVIN_LOOK = look({ hair: '#141018', hairHi: '#e8c860', style: 'short', top: '#7a4ab0', topSh: '#5a3490', skin: '#c98a62' });
@@ -1984,7 +1794,7 @@ async function talkCrush(c) {
   const gain = await SCENES[c.id][state.scene[c.id]](c, state.me.name);
   state.scene[c.id]++;
   state.seenDay[c.id] = state.day;
-  if (gain === 2) { toast(`${c.name} ♥ +2`); song.pickup(); fx.burst(sx(c.x), sy(120), reduced ? 6 : 14); }
+  if (gain === 2) { toast(`${c.name} ♥ +2`); song.pickup(); const p = crushPos(c); fx.burst(sx(p.x), sy(p.y - 60), reduced ? 6 : 14); }
   else if (gain === 1) toast(`${c.name} ♥ +1`);
   else toast(`${c.name} …`);
   closeDialog();
@@ -2432,11 +2242,11 @@ async function nextDay() {
   state.missing = null;
   state.fight = null;
   state.day++;
-  state.room = null;
   state.clock = DAY_START;
-  state.x = 400;
+  // every morning starts in class
+  state.room = 'school'; state.x = 260; state.y = 580;
   state.face = 1;
-  camX = clamp(state.x - viewW() * 0.42, 0, WORLD - viewW());
+  snapCamera();
   placeFriends();
   updateHud();
   fade.classList.remove('on');
@@ -2469,7 +2279,7 @@ async function tickClock(dt) {
     }
   }
   // found her (outdoors): the showdown starts
-  if (state.missing && !state.room && !placeNow().room && Math.abs(state.x - placeNow().x()) < 230) {
+  if (state.missing && here(placeNow()) && dist(placeNow()) < 200) {
     state.busy = true;
     state.moving = false;
     await bullyEvent(CRUSHES[state.missing]);
@@ -2652,8 +2462,7 @@ const keys = new Set();
 window.addEventListener('keydown', (e) => {
   if (!state.started || state.ended) return;
   const k = e.key.toLowerCase();
-  if (['arrowleft', 'arrowright', 'a', 'd', 'shift'].includes(k)) { keys.add(k); e.preventDefault(); }
-  if ((k === 'arrowup' || k === 'w') && !state.busy) { const d = findNear(); if (d?.kind === 'door') { e.preventDefault(); talk(d); } }
+  if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'shift'].includes(k)) { keys.add(k); e.preventDefault(); }
   if (k === 'e' || k === ' ' || k === 'enter') {
     if (e.target.tagName === 'BUTTON' && dlgChoices.contains(e.target)) return;
     e.preventDefault();
@@ -2665,8 +2474,8 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 window.addEventListener('blur', () => keys.clear());
 
-const hold = { left: false, right: false, run: false };
-for (const [id, dir] of [['btn-left', 'left'], ['btn-right', 'right']]) {
+const hold = { left: false, right: false, up: false, down: false, run: false };
+for (const [id, dir] of [['btn-left', 'left'], ['btn-right', 'right'], ['btn-up', 'up'], ['btn-down', 'down']]) {
   const b = $(id);
   const on = (e) => { e.preventDefault(); hold[dir] = true; b.classList.add('held'); };
   const off = () => { hold[dir] = false; b.classList.remove('held'); };
@@ -2691,7 +2500,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!state.started || state.ended) return;
   if (state.busy) { advance && advance(); return; }
   const n = findNear();
-  if (n && Math.abs(e.clientX - sx(n.x)) < 90 * S) talk(n);
+  if (n && Math.hypot(e.clientX - sx(n.x), e.clientY - sy(n.y - 40)) < Math.max(90, 90 * S)) talk(n);
 });
 
 /* ----------------------------------------------------------------- loop */
@@ -2703,110 +2512,109 @@ function frame(now) {
   last = now;
   const t = now / 1000;
 
-  const left = keys.has('arrowleft') || keys.has('a') || hold.left;
-  const right = keys.has('arrowright') || keys.has('d') || hold.right;
-  const dir = state.busy || !state.started ? 0 : (right ? 1 : 0) - (left ? 1 : 0);
-  state.moving = dir !== 0;
-  if (dir) {
-    state.face = dir;
-    const run = keys.has('shift') || hold.run ? 1.9 : 1;
-    const r = state.room && ROOMS[state.room];
-    state.x = r ? clamp(state.x + dir * 190 * run * dt, r.x0 + 60, r.x0 + r.w - 60) : clamp(state.x + dir * 190 * run * dt, 60, WORLD - 60);
-    state.phase += dt * 11;
+  // walking: arrows / WASD in four directions (and diagonals)
+  let dx = (keys.has('arrowright') || keys.has('d') || hold.right ? 1 : 0) - (keys.has('arrowleft') || keys.has('a') || hold.left ? 1 : 0);
+  let dy = (keys.has('arrowdown') || keys.has('s') || hold.down ? 1 : 0) - (keys.has('arrowup') || keys.has('w') || hold.up ? 1 : 0);
+  if (state.busy || !state.started) dx = dy = 0;
+  state.moving = !!(dx || dy);
+  const running = keys.has('shift') || hold.run;
+  if (state.moving) {
+    const l = Math.hypot(dx, dy); dx /= l; dy /= l;
+    if (dx) state.face = dx > 0 ? 1 : -1;
+    const step = 210 * (running ? 1.8 : 1) * dt;
+    if (!blocked(state.x + dx * step, state.y)) state.x += dx * step;
+    if (!blocked(state.x, state.y + dy * step)) state.y += dy * step;
+    state.phase += dt * (running ? 15 : 11);
   }
-  const vw = viewW();
-  camX += (camTarget() - camX) * Math.min(1, dt * 5);
+  if (showcase) { camX = showcase.x - viewW() / 2; camY = showcase.y - viewH() / 2; }
+  else { const [tx, ty] = camTarget(); camX += (tx - camX) * Math.min(1, dt * 6); camY += (ty - camY) * Math.min(1, dt * 6); }
 
   near = state.busy || !state.started ? null : findNear();
   document.body.classList.toggle('talking', state.busy && !(road && !road.done));
   if (talkBtn.disabled === !!(near || state.busy)) talkBtn.disabled = !(near || state.busy);
-  const z = zoneAt(state.x);
+  const z = zoneAt(state.x, state.y);
   if (z !== lastZone && state.started) { lastZone = z; $('zone').textContent = z; }
 
-  if (showcase) camX = clamp(showcase.x - viewW() / 2, 0, WORLD - viewW());
   tickClock(dt);
   const q = showcase ? showcase.q : lateness();
   const n = showcase ? 0 : nightness();
   if (Math.floor(t) !== Math.floor(t - dt)) $('quest').textContent = state.me ? `Day ${state.day + 1} · ${DAYS[state.day]} · ${clockText(state.clock)}` : '';
   ctx.clearRect(0, 0, W, H);
-  if (state.room) drawRoom(ROOMS[state.room], q, n, t);
-  else {
-    drawOutside(q, t);
-    drawInterior(q);
-    drawCourtyardAndRoof(q, t);
-    drawTown(q, n, t);
-    drawFarTown(q, n, t);
-    nightFall(n, t);
-    updateCars(dt);
-    // doors you can walk through, with a heart when someone inside has time for you
-    if (state.started && state.missing && placeNow().room === 'back' && near?.id !== 'in-back') heartMark(ROOMS.back.door, t);
-    if (camX + viewW() > TOWN) {
-      door(ROOMS.cafe.door, n > 0 ? 'rgba(255,214,140,0.95)' : '#ffe9c4');
-      door(ROOMS.games.door, '#ff9fc2');
-      door(ROOMS.books.door, n > 0 ? 'rgba(255,214,140,0.95)' : '#dfeaf7');
-      if (state.started && afterSchool() && !isFinal()) {
-        for (const [k, r] of Object.entries(ROOMS)) {
-          if (Object.entries(INSIDE_SPOT).some(([id, [rk]]) => rk === k && sceneReady(CRUSHES[id])) && near?.id !== `in-${k}`) heartMark(r.door, t);
-        }
-      }
-    }
-  }
+  const inside = state.room && !showcase;
+  if (inside) drawRoom(ROOMS[state.room], q, n, t);
+  else { drawGround(q, t); drawBits(q, n, t); drawTrain(dt); updateCars(dt, true); }
   updateMira(dt);
   maybeStartRoadEvent(dt);
 
-  for (const p of friendsHere) {
-    const face = Math.abs(state.x - p.x) < 200 ? (state.x < p.x ? -1 : 1) : p.face;
-    walker(p.f.name, { x: sx(p.x), y: sy(0), k: S, face, look: p.f.look, t, phase: 0, moving: false, talking: speaking === p.f.name, seed: p.x });
+  // everything that stands up, drawn from back to front
+  const items = [];
+  if (!inside) {
+    for (const b of BUILDINGS) items.push([b.y + b.h, () => drawBuilding(b, q, n, t)]);
+    for (const [x, y, sak] of TREES) items.push([y, () => drawTree(x, y, q, t, sak)]);
+    for (const [x, y] of PALMS) items.push([y, () => drawPalm(x, y, q, t)]);
+    for (const s of STALLS) items.push([s.y + 60, () => drawStall(s, q, n, t)]);
   }
+  const person = (name, x, y, o) => items.push([y, () => walker(name, { x: sx(x), y: sy(y), k: S * CHAR_K, t, phase: 0, moving: false, seed: x, ...o })]);
+  for (const p of friendsHere) if (here(p)) person(p.f.name, p.x, p.y, { face: Math.hypot(state.x - p.x, state.y - p.y) < 220 ? (state.x < p.x ? -1 : 1) : p.face, look: p.f.look, talking: speaking === p.f.name });
   for (const c of Object.values(CRUSHES)) {
-    const x = crushX(c);
-    const face = Math.abs(state.x - x) < 220 ? (state.x < x ? -1 : 1) : -1;
-    walker(c.name, { x: sx(x), y: sy(0), k: S, face, look: c.look, t, phase: 0, moving: false, talking: speaking === c.name, seed: x, blush: state.aff[c.id] >= 4 && Math.abs(state.x - x) < 140 });
+    const p = crushPos(c);
+    if (!here(p)) continue;
+    if (c.id === 'mira') { person(c.name, p.x, p.y, { face: mira.face, look: c.look, moving: mira.moving, phase: mira.phase, talking: speaking === c.name }); continue; }
+    const d = Math.hypot(state.x - p.x, state.y - p.y);
+    person(c.name, p.x, p.y, { face: d < 240 ? (state.x < p.x ? -1 : 1) : -1, look: c.look, talking: speaking === c.name, blush: state.aff[c.id] >= 4 && d < 140 });
   }
-  if (state.missing && (placeNow().room || null) === (state.room || null)) {
-    const bx = placeNow().x() + 80, who = fightNow().who;
-    walker(who, { x: sx(bx), y: sy(0), k: S, face: -1, look: lookOf(who), t, phase: 0, moving: false, seed: 7 });
-    if (Math.abs(state.x - bx) < 420) text(who.toUpperCase(), bx, -22, 12, '#ff6a7a');
-  }
-  drawRoadEvent(dt, t);
-  if (state.me) walker(state.me.name, { x: sx(state.x), y: sy(0), k: S, face: state.face, look: state.me.look, t, phase: state.phase, moving: state.moving, talking: speaking === state.me.name, seed: 3, running: keys.has('shift') || hold.run });
+  if (state.missing && here(placeNow())) { const P = placeNow(), who = fightNow().who; person(who, P.x + 70, P.y, { face: -1, look: lookOf(who) }); }
+  if (state.me) person(state.me.name, state.x, state.y, { face: state.face, look: state.me.look, phase: state.phase, moving: state.moving, talking: speaking === state.me.name, seed: 3, running });
+  items.sort((a, b) => a[0] - b[0]);
+  for (const [, draw] of items) draw();
+  if (!inside) drawRoadEvent(dt, t);
 
-  // hearts over crushes with something new to say, names over people nearby
-  if (state.started && !state.ended) {
-    for (const c of Object.values(CRUSHES)) {
-      const x = crushX(c);
-      const show = state.missing === c.id || (isFinal() ? c.id === topCrush()?.id : sceneReady(c));
-      if (show && near?.id !== c.id) heartMark(x, t);
-    }
-    for (const n of interactables()) {
-      if (Math.abs(n.x - state.x) < 260 && near?.id !== n.id) text(n.who.name, n.x, -22, 12, 'rgba(255,255,255,0.95)');
-    }
-    if (near && !state.busy) bubble(near.x, near.kind === 'door' ? `${touch ? '' : '↑ / E · '}${near.who.name}` : `${touch ? 'Talk' : 'E'} · ${near.who.name}`, t, near.kind === 'crush' ? '#e8417a' : near.kind === 'door' ? '#3a8a5a' : near.kind === 'thing' ? '#c8780a' : '#3a5aa8');
-  }
-
-  // late-afternoon light
+  // evening light, then the night with its lamps and windows
   if (q > 0) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'soft-light';
-    ctx.fillStyle = `rgba(255,140,90,${q * 0.4})`;
-    ctx.fillRect(0, 0, W, H);
+    ctx.save(); ctx.globalCompositeOperation = 'soft-light';
+    ctx.fillStyle = `rgba(255,140,90,${q * 0.45})`; ctx.fillRect(0, 0, W, H);
     ctx.restore();
   }
-  petalsOutside(dt, t);
+  if (!inside && n > 0) {
+    ctx.fillStyle = `rgba(16,20,60,${0.5 * n})`; ctx.fillRect(0, 0, W, H);
+    for (const x of [1450, 1880, 2540, 3300, 3780, 4300]) glow(x, 870, 190, 0.45 * n);
+    for (const b of BUILDINGS) if (onScreen(b.x, b.y, b.w, b.h)) glow(b.door, b.y + b.h, 140, 0.35 * n);
+    for (const y of [1145, 1395]) for (let x = 2700; x < 3450; x += 120) glow(x, y, 120, 0.3 * n, '255,200,150');
+    glow(HOTEL_BALCONY.x, HOTEL_BALCONY.y - 60, 170, 0.45 * n, '255,190,210');
+  }
+
+  // hearts over the girls who have time for you, names, and the prompt
+  if (state.started && !state.ended) {
+    for (const c of Object.values(CRUSHES)) {
+      const p = crushPos(c);
+      if (!here(p)) continue;
+      const show = state.missing === c.id || (isFinal() ? c.id === topCrush()?.id : sceneReady(c) && c.id !== 'mira');
+      if (show && near?.id !== c.id) heartMark(p.x, p.y, t);
+    }
+    // a heart over a door when a girl inside has time for you
+    if (!state.room && afterSchool() && !isFinal()) {
+      for (const b of BUILDINGS) if (b.room && Object.entries(INSIDE_SPOT).some(([id, [rk]]) => rk === b.room && sceneReady(CRUSHES[id])) && near?.id !== `in-${b.room}`) heartMark(b.door, b.y + b.h + 10, t);
+    }
+    for (const m of interactables()) {
+      if (m.kind !== 'door' && Math.hypot(m.x - state.x, m.y - state.y) < 300 && near?.id !== m.id) text(m.who.name, m.x, m.y + 16, 11, m.kind === 'thing' ? '#ffe9a8' : 'rgba(255,255,255,0.95)');
+    }
+    if (near && !state.busy) bubble(near.x, near.y, `${touch ? '' : 'E · '}${near.who.name}`, t, near.kind === 'crush' ? '#e8417a' : near.kind === 'door' ? '#3a8a5a' : near.kind === 'thing' ? '#c8780a' : '#3a5aa8');
+    goalArrow(t);
+  }
+  if (!inside) petalsOutside(dt, t);
   drawStage(t);
   fx.update(dt, state.started);
   requestAnimationFrame(frame);
 }
 
-/** cherry petals drifting whenever the camera sees outdoors */
+/** cherry petals drifting near the cherry trees: the courtyard and the park */
 const petals = [];
 function petalsOutside(dt, t) {
-  // petals only where the cherry trees are: the school courtyard and the riverside park
-  const mid = camX + viewW() / 2;
-  const near = (a, b) => clamp(1 - Math.max(a - mid, mid - b, 0) / 500);
-  const outdoors = Math.max(near(2700, 3400), near(5760, 6760));
-  const want = Math.round((reduced ? 14 : 55) * outdoors);
-  while (petals.length < want) petals.push({ x: Math.random() * W, y: -20 - Math.random() * H * 0.6, vx: 25 + Math.random() * 35, vy: 25 + Math.random() * 30, r: (3 + Math.random() * 3) * S, rot: Math.random() * 6, spin: Math.random() * 4 - 2, flip: Math.random() * 6 });
+  const mx = camX + viewW() / 2, my = camY + viewH() / 2;
+  const nearArea = (x0, y0, x1, y1) => clamp(1 - Math.max(x0 - mx, mx - x1, y0 - my, my - y1, 0) / 500);
+  const amount = Math.max(nearArea(40, 590, 1460, 890), nearArea(1480, 1070, 2640, 1720));
+  const want = Math.round((reduced ? 14 : 50) * amount);
+  while (petals.length < want) petals.push({ x: Math.random() * W, y: -20 - Math.random() * H * 0.6, vx: 25 + Math.random() * 35, vy: 25 + Math.random() * 30, r: (3 + Math.random() * 3) * Math.max(S, 0.8), rot: Math.random() * 6, spin: Math.random() * 4 - 2, flip: Math.random() * 6 });
   ctx.fillStyle = 'rgba(255,196,216,0.92)';
   for (let i = petals.length - 1; i >= 0; i--) {
     const p = petals[i];
@@ -2860,9 +2668,10 @@ async function pick(f) {
   $('skip').hidden = false;
   if (touch) $('pad').hidden = false;
   state.started = true;
-  state.x = 400;
+  state.room = 'school'; state.x = 260; state.y = 580;
+  snapCamera();
   // the whole squad gathers in the classroom for the pact
-  friendsHere = FRIENDS.filter((x) => x !== f).map((x, i) => ({ f: x, x: 90 + i * 62 + (i > 4 ? 130 : 0), face: i % 2 ? -1 : 1 }));
+  friendsHere = FRIENDS.filter((x) => x !== f).map((x, i) => ({ f: x, room: 'school', x: 60 + (i % 6) * 78, y: 520 + Math.floor(i / 6) * 34 - (i % 2) * 6, face: i % 2 ? -1 : 1 }));
   updateHud();
   await introCard(f, `${f.role} · our protagonist`);
   await eyecatch();
@@ -2874,7 +2683,7 @@ async function pick(f) {
   await say(other('Hamzah', 'Qai'), '…treats the whole squad to bakso. Extra meatballs.', 'smug');
   await say(other('Lindan', 'Nizam'), `${me}, you go first. Don’t make us eat for free. …Actually, do.`);
   await say(me, '…Why does this feel like a trap?', 'annoyed', 'sweat');
-  await say('', 'Each day lasts nine minutes, from 07:00 to 21:00. Talk to anyone, anytime: a ♥ over a girl means she has time for you today. After 15:00 everyone heads into town — and some girls are INSIDE the shops: walk up to a door and press ↑ or E to go in.');
+  await say('', 'You see the whole town from above: walk with the arrow keys or WASD, anywhere you like. Each day lasts nine minutes, from 07:00 to 21:00. Talk to anyone, anytime: a ♥ over a girl means she has time for you today. After 15:00 everyone heads into town — and some girls are INSIDE the shops: walk up to a door and press ↑ or E to go in.');
   await say('', 'HOW TO WIN: get ♥♥ (4 points) with one girl — her best answers give +2. On Sunday at 18:00 she waits on the hotel balcony. Confess there. Fewer than ♥♥ = bakso for everyone.');
   closeDialog();
   placeFriends();
@@ -2922,18 +2731,19 @@ async function testRun(mode) {
   if (touch) $('pad').hidden = false;
   state.met.add(c.id);
   state.last = c.id;
-  const at = (day, clock, x, room = null) => {
-    state.day = day; state.clock = clock; lastHour = Math.floor(clock); state.room = room;
-    state.x = room ? x : clamp(x, 60, WORLD - 60); state.face = 1;
-    camX = camTarget();
+  const at = (day, clock, pos) => {
+    state.day = day; state.clock = clock; lastHour = Math.floor(clock);
+    state.room = pos.room || null; state.x = pos.x; state.y = pos.y; state.face = 1;
+    snapCamera();
     placeFriends();
     updateHud();
   };
+  if (mode !== 'quiz') state.asked = new Set([...Array(DAYS.length * Q_PER_DAY).keys()]); // no questions in tests
   const girl = c.secret ? CRUSHES.ana : c; // Mira never needs saving
-  if (mode === 'roam') { at(0, DAY_START, 400); toast('Test · free roam, Monday morning'); }
+  if (mode === 'roam') { at(0, DAY_START, { room: 'school', x: 260, y: 580 }); toast('Test · free roam, Monday morning'); }
   else if (mode === 'town') {
-    if (INSIDE_SPOT[c.id]) at(1, SCHOOL_OUT + 0.1, insideX(c.id) - 260, INSIDE_SPOT[c.id][0]);
-    else at(c.secret ? 2 : 1, SCHOOL_OUT + 0.1, (TOWN_SPOT[c.id] || 4700) - 160);
+    const s2 = INSIDE_SPOT[c.id] || TOWN_SPOT[c.id] || [null, 1560, 860];
+    at(c.secret ? 2 : 1, SCHOOL_OUT + 0.1, { room: s2[0], x: s2[1] - 110, y: s2[2] + 60 });
     toast(INSIDE_SPOT[c.id] ? `Test · inside ${ROOMS[INSIDE_SPOT[c.id][0]].label}` : 'Test · after school in town');
   }
   else if (/^bully[123]$/.test(mode)) {
@@ -2942,21 +2752,22 @@ async function testRun(mode) {
     state.met.add(girl.id); state.aff[girl.id] = 2; state.last = girl.id;
     for (const f of FIGHTS.slice(0, n)) state.fightsDone.add(f.foe);
     state.wins = n;
-    const startX = { back: ROOMS.back.door - 40, station: STATION - 300, roof: 3400 }[F.place];
-    at(F.day, SCHOOL_OUT + 0.7, startX);
+    const start = { back: { x: 400, y: 700 }, station: { x: 3100, y: 960 }, roof: { x: 1370, y: 620 } }[F.place];
+    at(F.day, SCHOOL_OUT + 0.7, start);
     state.asked = new Set([...Array(DAYS.length * Q_PER_DAY).keys()]); // no questions during the test
     roadDay = state.day;
     await missingAlert(girl, n);
   }
   else if (mode === 'quiz') {
-    at(0, 8.4, 400);
+    at(0, 8.4, { room: 'school', x: 260, y: 580 });
     for (let n = 0; n < 4; n++) { await questionTime(n); await wait(400); }
     state.asked = new Set([0, 1, 2, 3]);
     toast(`Your SOUL so far: ${SOULS[topSoul()].name}`);
   }
-  else if (mode === 'inside') { at(1, SCHOOL_OUT + 0.5, ROOMS.cafe.door - 300); roadDay = state.day; toast('Test · walk right to the café door, press ↑ or E'); }
+  else if (mode === 'inside') { at(1, SCHOOL_OUT + 0.5, { x: 1600, y: 960 }); roadDay = state.day; toast('Test · walk to the café door and press E'); }
   else if (mode === 'scene') {
-    at(c.secret ? 2 : 1, 9, (c.secret ? 400 : c.x) - 140);
+    const s3 = SCHOOL_SPOT[c.id] || ['school', 400, 500];
+    at(c.secret ? 2 : 1, 9, { room: s3[0], x: s3[1] - 100, y: s3[2] + 60 });
     await introCard(c);
     for (let n = 0; n < 3; n++) {
       const gain = await SCENES[c.id][n](c, f.name);
@@ -2969,26 +2780,26 @@ async function testRun(mode) {
     state.seenDay[c.id] = state.day;
   } else if (mode === 'road') {
     state.met.add(girl.id);
-    at(1, 16, 8700);
+    at(1, 16, { x: 2200, y: WALK_Y });
     await wait(700);
     startRoadEvent(girl);
     return;
   } else if (mode === 'prom') {
     state.aff[c.id] = MAX_AFF;
-    at(LAST_DAY, PROM + 0.02, HOTEL_BALCONY - 120);
+    at(LAST_DAY, PROM + 0.02, { x: HOTEL_BALCONY.x - 60, y: HOTEL_BALCONY.y + 50 });
     await finalAfternoon();
   } else if (mode === 'happy') {
     state.aff[c.id] = MAX_AFF;
-    at(LAST_DAY, PROM + 0.5, HOTEL_BALCONY);
+    at(LAST_DAY, PROM + 0.5, { ...HOTEL_BALCONY });
     if (c.secret) await crazyEnd(c); else happyEnd(c);
     return;
   } else if (mode === 'bakso') {
-    at(LAST_DAY, DAY_END - 0.01, HOTEL_BALCONY);
+    at(LAST_DAY, DAY_END - 0.01, { ...HOTEL_BALCONY });
     await baksoEnd(c.secret ? null : c);
     return;
   } else if (mode === 'yandere') {
     state.met.add('mira');
-    at(LAST_DAY, PROM + 0.5, HOTEL_BALCONY);
+    at(LAST_DAY, PROM + 0.5, { ...HOTEL_BALCONY });
     await crazyEnd(CRUSHES.mira);
     return;
   }
