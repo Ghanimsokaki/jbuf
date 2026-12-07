@@ -1432,17 +1432,20 @@ function say(who, line, ex = null, effect = null) {
     advance = () => finish();
   });
 }
+/** answers come in a random order, so the best one isn't always on top; resolves the original index */
 function choose(options) {
   return new Promise((resolve) => {
     dlg.classList.remove('done');
     advance = null;
     dlgChoices.innerHTML = '';
-    options.forEach((label, i) => {
+    const order = options.map((_, i) => i);
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    order.forEach((orig, pos) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.innerHTML = `<span>${i + 1}</span>`;
-      b.append(label);
-      b.addEventListener('click', (e) => { e.stopPropagation(); pick(i); });
+      b.innerHTML = `<span>${pos + 1}</span>`;
+      b.append(options[orig]);
+      b.addEventListener('click', (e) => { e.stopPropagation(); pick(orig); });
       dlgChoices.append(b);
     });
     function pick(i) {
@@ -1452,7 +1455,7 @@ function choose(options) {
     }
     function onKey(e) {
       const n = parseInt(e.key, 10);
-      if (n >= 1 && n <= options.length) { e.preventDefault(); e.stopPropagation(); pick(n - 1); }
+      if (n >= 1 && n <= options.length) { e.preventDefault(); e.stopPropagation(); pick(order[n - 1]); }
     }
     window.addEventListener('keydown', onKey, true);
   });
