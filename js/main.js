@@ -311,10 +311,17 @@ const afterSchool = () => state.clock >= SCHOOL_OUT;
 // the main road across the middle, shops and the hotel north of it, the park,
 // football field and night market south of it, then the river and the beach.
 // Buildings can be entered: each inside is its own small map.
-const MAP_W = 4400, MAP_H = 2900;
+const MAP_W = 7600, MAP_H = 3200;
 const ROAD_Y0 = 920, ROAD_Y1 = 1040, WALK_Y = 905; // the pavement in front of the shops
 const RIVER_Y0 = 1720, RIVER_Y1 = 1840, SEA_Y = 2450;
-const BRIDGES = [[1990, 2130], [3590, 3730]];
+const BRIDGES = [[1990, 2130], [3590, 3730], [4980, 5120]];
+const RIVER_END = 5950; // the river runs into the lake
+const LAKE = { x: 5950, y: 1230, w: 1400, h: 610 };
+const DOCK = { x: 6300, y: 1230, w: 70, h: 230 };
+const PIER = { x: 6500, y: 2380, w: 80, h: 600 };
+const RAIL_X1 = 5800, CROSSING = [3745, 3800];
+const LAMPS = [1450, 1880, 2540, 3300, 3780, 4300, 4900, 5300, 5700, 6150, 6700, 7250];
+const FERRIS = { x: 5150, y: 1360, r: 170 };
 
 let camX = 0, camY = 0;
 /** before the game starts the camera rests on the cherry tree at sunset */
@@ -367,17 +374,31 @@ const BUILDINGS = [
   { id: 'hotel', room: 'hotel', x: 2560, y: 380, w: 520, h: 510, face: 210, wall: '#efe4d0', roof: '#8a6a4a', sign: 'GRAND BINTANG HOTEL', signCol: '#c9a24a', door: 2820, tall: true },
   { id: 'station', x: 3320, y: 600, w: 420, h: 290, face: 120, wall: '#d8d0c8', roof: '#4a6a8a', sign: 'STASIUN BINTANG', signCol: '#2a4a7a', door: 3530, open: true },
   { id: 'mall', room: 'mall', x: 3800, y: 560, w: 500, h: 330, face: 150, wall: '#e8e0f0', roof: '#8a6aa0', sign: 'BINTANG MALL', signCol: '#ff5f96', door: 4050 },
+  { id: 'cinema', room: 'cinema', x: 4460, y: 560, w: 420, h: 330, face: 150, wall: '#2a2a3a', roof: '#a8303a', sign: 'BIOSKOP BINTANG', signCol: '#d8a020', door: 4670, neon: true },
+  { id: 'karaoke', room: 'karaoke', x: 4960, y: 620, w: 300, h: 270, face: 120, wall: '#5a2a6a', roof: '#2a1030', sign: 'KARAOKE NADA ♪', signCol: '#e03ab8', door: 5110, neon: true },
+  { id: 'mini', room: 'mini', x: 5340, y: 660, w: 260, h: 230, face: 110, wall: '#ffffff', roof: '#3a8a5a', sign: 'TOKO 24 JAM', signCol: '#e8504f', door: 5470, awning: '#3a8a5a' },
+  { id: 'mosque', x: 1580, y: 70, w: 300, h: 250, face: 110, wall: '#f4f0e6', roof: '#3a8a6a', sign: 'MASJID AL-BINTANG', signCol: '#3a8a6a', door: 1730, dome: true, small: true },
+  ...['Hamzah', 'Qai', 'Aboi', 'Lindan', 'Nizam', 'Zubair'].map((nm, i) => ({ id: `house-${nm}`, x: 1960 + i * 200, y: 120, w: 160, h: 200, face: 95, wall: ['#fff2d8', '#e8f0ff', '#ffe0e8', '#e8ffe8', '#f0e8ff', '#fff8d0'][i], roof: ['#c8584a', '#3a6ab0', '#e07aa6', '#4f8a46', '#7a5bb5', '#d8a020'][i], sign: `${nm}’s house`, signCol: '#6a4a3a', door: 2040 + i * 200, small: true })),
+  ...['Dyas', 'Arkan', 'Ahza'].map((nm, i) => ({ id: `house-${nm}`, x: 4000 + i * 200, y: 120, w: 160, h: 200, face: 95, wall: ['#e8f0ff', '#fff2d8', '#ffe0e8'][i], roof: ['#4f8a46', '#c8584a', '#3a6ab0'][i], sign: `${nm}’s house`, signCol: '#6a4a3a', door: 4080 + i * 200, small: true })),
 ];
 const HOTEL_BALCONY = { x: 3185, y: 790 }; // the terrace beside the hotel, with fairy lights
 const ROOF_STAIRS = { x: 1352, y: 470 };
 const TREES = [
   [120, 650], [1380, 640], [470, 720, true], [140, 1000 - 900 + 160], [1620, 1230, true], [2300, 1300, true], [1900, 1560, true], [2560, 1150],
   [1460, 1120], [2620, 1640], [40, 1300], [60, 1600],
+  // the hill
+  [6000, 240], [6120, 120], [7300, 200], [7450, 520], [6050, 700], [7200, 820], [6450, 150], [7000, 120], [6300, 760, true], [7350, 380, true],
+  // round the lake and the fun fair
+  [5900, 1120], [7450, 1150], [7480, 1500], [4450, 1690], [5850, 1650],
+  // the neighbourhood
+  [1500, 360], [3180, 300], [3960, 80],
 ];
-const PALMS = [[300, 1980], [900, 2060], [1500, 1960], [2300, 2080], [2800, 1990], [3400, 2100], [4000, 1980]];
+const PALMS = [[300, 1980], [900, 2060], [1500, 1960], [2300, 2080], [2800, 1990], [3400, 2100], [4000, 1980], [4700, 2060], [5400, 1990], [6100, 2080], [7400, 2060]];
 const STALLS = [];
 for (let i = 0; i < 5; i++) { STALLS.push({ x: 2700 + i * 150, y: 1170, name: ['SATE THISA', 'Martabak', 'Es Doger', 'Jagung Bakar', 'Takoyaki'][i], col: ['#f08a3a', '#e8504f', '#5fc8d8', '#ffcf3f', '#8a5ab0'][i] }); }
 for (let i = 0; i < 5; i++) { STALLS.push({ x: 2700 + i * 150, y: 1420, name: ['Bakso', 'Cilok', 'Kerak Telor', 'Es Teh', 'Haunted House'][i], col: ['#c4814e', '#ff9fc2', '#4f8a46', '#3a5aa8', '#3a2050'][i] }); }
+// the fun fair's stands
+STALLS.push({ x: 4500, y: 1150, name: 'Cotton Candy', col: '#ff9fc2' }, { x: 4660, y: 1150, name: 'Tickets', col: '#3a5aa8' }, { x: 5500, y: 1150, name: 'Balloons', col: '#ffcf3f' }, { x: 5650, y: 1520, name: 'Ring Toss', col: '#4f8a46' });
 
 /** solid rectangles outdoors: buildings, fences, water, stalls, tree trunks */
 const SOLIDS_OUT = [
@@ -387,10 +408,14 @@ const SOLIDS_OUT = [
   [1300, 380, 36, 150], // the stairs up to the roof
   ...STALLS.map((s) => [s.x, s.y, 110, 60]),
   ...TREES.map(([x, y]) => [x - 12, y - 10, 24, 14]),
-  [3200, 400, 1200, 120], // railway
+  [3200, 400, CROSSING[0] - 3200, 120], [CROSSING[1], 400, RAIL_X1 - CROSSING[1], 120], // railway, with a level crossing
+  [FERRIS.x - 70, FERRIS.y + 120, 140, 60], [4620, 1400, 160, 100], // Ferris wheel base, carousel
+  [6880, 1100, 130, 80], // the tent
+  [6960, 1960, 90, 70], // the lighthouse
   [3080, 680, 10, 210], [3080, 680, 210, 10], [3280, 680, 10, 210], // the balcony railing (open to the street)
-  [0, RIVER_Y0, BRIDGES[0][0], RIVER_Y1 - RIVER_Y0], [BRIDGES[0][1], RIVER_Y0, BRIDGES[1][0] - BRIDGES[0][1], RIVER_Y1 - RIVER_Y0], [BRIDGES[1][1], RIVER_Y0, MAP_W - BRIDGES[1][1], RIVER_Y1 - RIVER_Y0],
-  [0, SEA_Y, MAP_W, MAP_H - SEA_Y],
+  ...[[0, BRIDGES[0][0]], [BRIDGES[0][1], BRIDGES[1][0]], [BRIDGES[1][1], BRIDGES[2][0]], [BRIDGES[2][1], RIVER_END]].map(([a, b]) => [a, RIVER_Y0, b - a, RIVER_Y1 - RIVER_Y0]),
+  [LAKE.x, LAKE.y, DOCK.x - LAKE.x, LAKE.h], [DOCK.x + DOCK.w, LAKE.y, LAKE.x + LAKE.w - DOCK.x - DOCK.w, LAKE.h], [DOCK.x, DOCK.y + DOCK.h, DOCK.w, LAKE.h - DOCK.h],
+  [0, SEA_Y, PIER.x, MAP_H - SEA_Y], [PIER.x + PIER.w, SEA_Y, MAP_W - PIER.x - PIER.w, MAP_H - SEA_Y], [PIER.x, PIER.y + PIER.h, PIER.w, MAP_H],
 ];
 
 /* ---- inside the buildings: each is its own little map ---- */
@@ -402,6 +427,9 @@ const ROOMS = {
   books: { name: 'Toko Buku · inside', label: 'Toko Buku', w: 720, h: 540, door: 360, out: { x: 2340, y: 925 } },
   hotel: { name: 'Grand Bintang · ballroom', label: 'the hotel', w: 1100, h: 640, door: 550, out: { x: 2820, y: 925 } },
   mall: { name: 'Bintang Mall · inside', label: 'Bintang Mall', w: 960, h: 560, door: 480, out: { x: 4050, y: 925 } },
+  cinema: { name: 'Bioskop Bintang · inside', label: 'the cinema', w: 900, h: 600, door: 450, out: { x: 4670, y: 925 } },
+  karaoke: { name: 'Karaoke Nada · room 3', label: 'Karaoke Nada', w: 760, h: 520, door: 380, out: { x: 5110, y: 925 } },
+  mini: { name: 'Toko 24 Jam · inside', label: 'Toko 24 Jam', w: 680, h: 500, door: 340, out: { x: 5470, y: 925 } },
 };
 // furniture you can't walk through, per room (the top wall is solid everywhere)
 ROOMS.school.solids = [
@@ -417,6 +445,9 @@ ROOMS.games.solids = [[60, 140, 140, 120], ...[0, 1, 2, 3, 4].map((k) => [300 + 
 ROOMS.books.solids = [[60, 150, 260, 40], [400, 150, 260, 40], [60, 320, 260, 40], [400, 320, 260, 40], [560, 440, 110, 60]];
 ROOMS.hotel.solids = [[330, 120, 520, 120], [90, 210, 170, 90], [180, 440, 90, 70], [480, 470, 90, 70], [800, 440, 90, 70], [950, 280, 90, 70]];
 ROOMS.mall.solids = [[640, 300, 80, 170], [60, 120, 840, 70]];
+ROOMS.cinema.solids = [...[250, 340, 430].flatMap((y) => [[90, y, 320, 40], [490, y, 320, 40]]), [60, 470, 150, 60]];
+ROOMS.karaoke.solids = [[100, 330, 320, 60], [180, 410, 160, 40], [600, 140, 100, 80]];
+ROOMS.mini.solids = [[60, 170, 240, 40], [380, 170, 240, 40], [60, 300, 240, 40], [380, 300, 240, 40], [470, 400, 160, 50]];
 const WALL_H = 120; // the back wall of every room
 
 /** who is inside after school: [room, x, y] */
@@ -427,7 +458,7 @@ const SCHOOL_SPOT = {
   nayla: ['roof', 330, 260], sekar: [null, 560, 800], nadia: ['school', 800, 420], thisa: ['school', 1760, 420], renata: [null, 1250, 700],
 };
 /** and after school, outdoors */
-const TOWN_SPOT = { kirana: [null, 2050, 1420], sekar: [null, 1850, 1460], nayla: [null, 2470, 1650], thisa: [null, 2755, 1265], renata: [null, 3120, 2300] };
+const TOWN_SPOT = { kirana: [null, 2050, 1420], sekar: [null, 6460, 1190], nayla: [null, 6850, 390], thisa: [null, 2755, 1265], renata: [null, 3120, 2300] };
 /** things to do inside: a gift (one a day) to give a girl for +1, or just a moment */
 const THINGS = [
   { room: 'cafe', x: 250, y: 250, name: 'Counter', gift: 'an iced Milo', line: 'The barista slides a tall iced Milo across the counter. You know exactly who it’s for.' },
@@ -440,6 +471,21 @@ const THINGS = [
   { room: null, x: 2755, y: 1250, name: 'Haunted house', line: 'You step into the night-market haunted house. Something touches your shoulder. It’s Aboi. You both scream.' },
   { room: null, x: 3530, y: 920, name: 'Timetable', line: 'Next train: 18:42 to the city. Next year, you’ll be on it — going to college.' },
   { room: 'roof', x: 330, y: 300, name: 'Telescope', line: 'Through the telescope you can see the whole town. And the hotel balcony. Sunday, 18:00…' },
+  { room: 'cinema', x: 450, y: 210, name: 'Movie screen', line: 'Now showing: “Your Name Is Bakso”, an anime about a boy who confesses at a bakso stall. Zubair has seen it nine times.' },
+  { room: 'cinema', x: 260, y: 545, name: 'Popcorn stand', gift: 'a bucket of caramel popcorn', line: 'One bucket of caramel popcorn, still warm. Perfect for sharing.' },
+  { room: 'karaoke', x: 400, y: 230, name: 'Microphone', line: 'You sing a love song so loud the walls shake. Somewhere in town, Nadia feels proud.' },
+  { room: 'mini', x: 180, y: 250, name: 'Ice-cream freezer', gift: 'a mango ice cream', line: 'A mango ice cream, the good kind. It’s already melting. Hurry.' },
+  { room: 'mini', x: 520, y: 470, name: 'Cashier', line: 'The cashier yawns. “Open 24 hours, kid. Even on prom night.”' },
+  { room: null, x: 4555, y: 1240, name: 'Cotton candy', gift: 'a cloud of cotton candy', line: 'A pink cloud of cotton candy, bigger than your head.' },
+  { room: null, x: FERRIS.x, y: FERRIS.y + 200, name: 'Ferris wheel', line: 'You ride the Ferris wheel alone. At the very top the whole town glows orange. It would be better with someone.' },
+  { room: null, x: 4700, y: 1530, name: 'Carousel', line: 'You ride a pink carousel horse. A little kid on the next horse gives you a thumbs up.' },
+  { room: null, x: 6760, y: 330, name: 'Lookout', line: 'Bukit Senja. From up here you can see the school, the beach and the hotel balcony glowing. People say if you confess here at sunset, it always works.' },
+  { room: null, x: 6820, y: 1210, name: 'Campfire', line: 'You warm your hands by the campfire. Someone left marshmallows. You eat one. Okay, three.' },
+  { room: null, x: DOCK.x + 35, y: DOCK.y + 210, name: 'Fishing spot', line: 'You cast a line… and catch an old boot. Then a tiny fish. You let it go. Good luck, little guy.' },
+  { room: null, x: 7005, y: 2060, name: 'Lighthouse', line: 'The old lighthouse. Its light sweeps over the sea at night, like it’s looking for someone.' },
+  { room: null, x: PIER.x + 40, y: PIER.y + 560, name: 'End of the pier', line: 'At the end of the pier there is only the sea and the wind. You shout your crush’s name. Only a seagull answers.' },
+  { room: null, x: 3560, y: 330, name: 'Basketball hoop', line: 'Swish! A perfect three-pointer. …Kevin wasn’t watching. Shame.' },
+  { room: null, x: 1730, y: 345, name: 'Mosque steps', line: 'The call to prayer drifts over the neighbourhood. Hamzah waves from the steps and tells you to come by for iftar some time.' },
 ];
 
 /* ---- zones, for the place name in the corner ---- */
@@ -447,21 +493,34 @@ const ZONES = [
   ['Behind the school', 40, 30, 1460, 300],
   ['SMA Bintang', 40, 300, 1460, 590],
   ['Courtyard', 40, 590, 1460, 890],
-  ['Bus stop', 1460, 600, 1560, 920],
-  ['Kopi Senja café', 1560, 600, 1880, 920],
-  ['Game Center', 1880, 600, 2200, 920],
-  ['Toko Buku', 2200, 600, 2540, 920],
+  ['Masjid Al-Bintang', 1540, 40, 1920, 380],
+  ['The neighbourhood', 1460, 0, 3200, 380],
+  ['Basketball court', 3200, 0, 3980, 400],
+  ['The neighbourhood', 3980, 0, 5900, 400],
+  ['Railway', 3200, 400, RAIL_X1, 520],
+  ['Bus stop', 1460, 380, 1560, 920],
+  ['Kopi Senja café', 1560, 380, 1880, 920],
+  ['Game Center', 1880, 380, 2200, 920],
+  ['Toko Buku', 2200, 380, 2540, 920],
   ['Grand Bintang Hotel', 2540, 360, 3080, 920],
-  ['Hotel balcony', 3080, 660, 3300, 920],
-  ['Train station', 3300, 360, 3780, 920],
-  ['Bintang Mall', 3780, 360, 4400, 920],
-  ['Main street', 0, 890, 4400, 1070],
+  ['Hotel balcony', 3080, 520, 3300, 920],
+  ['Train station', 3300, 520, 3780, 920],
+  ['Bintang Mall', 3780, 520, 4420, 920],
+  ['Bioskop Bintang', 4420, 520, 4920, 920],
+  ['Karaoke Nada', 4920, 520, 5300, 920],
+  ['Toko 24 Jam', 5300, 520, 5900, 920],
+  ['Bukit Senja (the hill)', 5900, 0, MAP_W, 900],
+  ['Main street', 0, 890, MAP_W, 1070],
   ['Football field', 0, 1070, 1480, 1720],
   ['Riverside park', 1480, 1070, 2640, 1720],
   ['Night market', 2640, 1070, 3500, 1720],
   ['East street', 3500, 1070, 4400, 1720],
-  ['The river', 0, 1720, 4400, 1840],
-  ['The beach', 0, 1840, 4400, MAP_H],
+  ['Taman Bintang fun fair', 4400, 1070, 5900, 1720],
+  ['The lake', 5900, 1070, MAP_W, 1840],
+  ['The river', 0, 1720, 5900, 1840],
+  ['The pier', PIER.x - 30, SEA_Y - 60, PIER.x + PIER.w + 30, MAP_H],
+  ['The lighthouse', 6700, 1840, MAP_W, SEA_Y],
+  ['The beach', 0, 1840, MAP_W, MAP_H],
 ];
 const zoneAt = (x, y, room = state.room) => {
   if (room === 'school') return x < 520 ? 'Classroom 12-A' : x < 910 ? 'Hallway' : x < 1410 ? 'Library' : 'Canteen';
@@ -512,6 +571,8 @@ const FRIEND_SPOTS_TOWN = [
   [null, 1500, 860], [null, 600, 1300], [null, 400, 1520], [null, 1000, 1400], [null, 1960, 1180], [null, 2250, 1560], [null, 2950, 1330],
   [null, 3250, 1560], [null, 3420, 912], [null, 3700, 912], [null, 2700, 2120], [null, 3550, 2200], [null, 1800, 2120], [null, 2420, 912],
   ['cafe', 200, 430], ['games', 300, 330], ['games', 560, 380], ['hotel', 800, 560], ['mall', 300, 430], ['books', 220, 470], [null, 4100, 1300],
+  [null, 3500, 250], [null, 3700, 300], [null, 4800, 1300], [null, 5400, 1600], [null, 6650, 400], [null, 6900, 1230], [null, PIER.x + 40, 2700],
+  ['cinema', 300, 300], ['karaoke', 500, 300], ['mini', 330, 260], [null, 1760, 400], [null, 7100, 2150],
 ];
 function placeFriends() {
   const r = seeded(state.day * 7 + (afterSchool() ? 3 : 0) + 1);
@@ -622,13 +683,38 @@ function drawGround(q, t) {
   ctx.fillStyle = 'rgba(255,255,255,0.75)';
   for (let x = Math.floor(camX / 120) * 120; x < camX + viewW() + 120; x += 120) ctx.fillRect(sx(x), sy(978), 60 * S, 5 * S);
   for (const cx of [1280, 2620, 3660]) for (let k = 0; k < 6; k++) R(cx - 50, ROAD_Y0 + 6 + k * 19, 100, 10, 'rgba(255,255,255,0.85)');
-  // the railway behind the station
-  R(3200, 400, 1200, 120, mix('#a8a098', '#8a7a78', q));
-  for (let x = 3200; x < MAP_W; x += 26) R(x, 420, 10, 80, '#6a4a3a');
-  R(3200, 432, 1200, 6, '#8a90a0'); R(3200, 482, 1200, 6, '#8a90a0');
+  // the neighbourhood: a quiet street behind the shops, and paths up to it
+  const pave = mix('#e0d6c4', '#d0bea8', q);
+  R(1460, 330, 1760, 50, pave); R(1470, 380, 90, 520, pave); R(2462, 380, 96, 520, pave);
+  R(3740, 330, 2160, 50, pave); R(CROSSING[0], 520, CROSSING[1] - CROSSING[0], 380, pave);
+  // the basketball court
+  R(3240, 60, 680, 250, mix('#e07a4a', '#b8604a', q));
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 3 * S;
+  ctx.strokeRect(sx(3260), sy(80), 640 * S, 210 * S); ctx.beginPath(); ctx.moveTo(sx(3580), sy(80)); ctx.lineTo(sx(3580), sy(290)); ctx.stroke();
+  ctx.beginPath(); ctx.arc(sx(3580), sy(185), 40 * S, 0, Math.PI * 2); ctx.stroke();
+  // Bukit Senja, the hill: rings of grass getting lighter towards the top
+  for (const [k, col] of [mix('#7ac05a', '#6a9a50', q), mix('#88cc66', '#76a85a', q), mix('#98d872', '#80b060', q), mix('#aae280', '#8ab868', q)].entries()) RR(5960 + k * 120, 60 + k * 70, 1560 - k * 240, 820 - k * 150, 200 - k * 30, col);
+  ctx.strokeStyle = mix('#e8dcc8', '#d8c0a8', q); ctx.lineWidth = 30 * S; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(sx(6150), sy(900)); ctx.quadraticCurveTo(sx(6100), sy(640), sx(6500), sy(620)); ctx.quadraticCurveTo(sx(7100), sy(600), sx(6900), sy(450)); ctx.quadraticCurveTo(sx(6760), sy(400), sx(6760), sy(340)); ctx.stroke();
+  RR(6680, 250, 160, 90, 20, mix('#d8c8a8', '#c8b098', q));
+  // the fun fair: colourful paving
+  R(4420, 1080, 1470, 630, mix('#f0d8e8', '#d8b8c8', q));
+  for (let x = 4420; x < 5890; x += 60) for (let y = 1080; y < 1710; y += 60) if (((x + y) / 60) % 2) R(x, y, 60, 60, mix('#e8c8e0', '#cca8bc', q));
+  // the railway behind the station, with a level crossing
+  R(3200, 400, RAIL_X1 - 3200, 120, mix('#a8a098', '#8a7a78', q));
+  for (let x = 3200; x < RAIL_X1; x += 26) R(x, 420, 10, 80, '#6a4a3a');
+  R(3200, 432, RAIL_X1 - 3200, 6, '#8a90a0'); R(3200, 482, RAIL_X1 - 3200, 6, '#8a90a0');
+  R(RAIL_X1 - 10, 410, 20, 100, '#e8504f');
+  R(CROSSING[0], 400, CROSSING[1] - CROSSING[0], 120, '#3a3a48');
+  for (let y = 404; y < 520; y += 20) R(CROSSING[0], y, CROSSING[1] - CROSSING[0], 8, '#ffd21a');
   // the river and its bridges
   const wave = Math.sin(t * 1.5) * 3;
-  R(0, RIVER_Y0, MAP_W, RIVER_Y1 - RIVER_Y0, mix('#5fb0e0', '#8a70b8', q));
+  R(0, RIVER_Y0, RIVER_END, RIVER_Y1 - RIVER_Y0, mix('#5fb0e0', '#8a70b8', q));
+  RR(LAKE.x - 20, LAKE.y - 20, LAKE.w + 40, LAKE.h + 40, 140, mix('#d8c89a', '#c8b08a', q));
+  RR(LAKE.x, LAKE.y, LAKE.w, LAKE.h, 120, mix('#4fa8d8', '#7a68b0', q));
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  for (let k = 0; k < 18; k++) ctx.fillRect(sx(LAKE.x + 80 + ((k * 263) % (LAKE.w - 160)) + Math.sin(t + k) * 8), sy(LAKE.y + 60 + ((k * 97) % (LAKE.h - 80))), 30 * S, 3 * S);
+  R(DOCK.x, DOCK.y - 20, DOCK.w, DOCK.h + 20, '#a8784a'); for (let y = DOCK.y - 20; y < DOCK.y + DOCK.h; y += 18) R(DOCK.x, y, DOCK.w, 3, '#8a5a3a');
   ctx.fillStyle = 'rgba(255,255,255,0.35)';
   for (let x = Math.floor(camX / 90) * 90; x < camX + viewW() + 90; x += 90) ctx.fillRect(sx(x + wave * 4), sy(RIVER_Y0 + 30 + ((x / 90) % 3) * 25), 36 * S, 4 * S);
   for (const [a, b] of BRIDGES) { R(a, RIVER_Y0 - 10, b - a, RIVER_Y1 - RIVER_Y0 + 20, '#a8784a'); for (let x = a; x < b; x += 20) R(x, RIVER_Y0 - 10, 3, RIVER_Y1 - RIVER_Y0 + 20, '#8a5a3a'); R(a, RIVER_Y0 - 10, 8, RIVER_Y1 - RIVER_Y0 + 20, '#6a4228'); R(b - 8, RIVER_Y0 - 10, 8, RIVER_Y1 - RIVER_Y0 + 20, '#6a4228'); }
@@ -642,6 +728,9 @@ function drawGround(q, t) {
   ctx.beginPath();
   for (let x = Math.floor(camX / 40) * 40 - 40; x < camX + viewW() + 40; x += 40) ctx.lineTo(sx(x), sy(SEA_Y + 6 + Math.sin(t * 2 + x * 0.05) * 5));
   ctx.stroke();
+  // the pier, out over the sea
+  R(PIER.x, PIER.y, PIER.w, PIER.h, '#a8784a'); for (let y = PIER.y; y < PIER.y + PIER.h; y += 18) R(PIER.x, y, PIER.w, 3, '#8a5a3a');
+  R(PIER.x - 6, PIER.y, 6, PIER.h, '#6a4228'); R(PIER.x + PIER.w, PIER.y, 6, PIER.h, '#6a4228');
   // the balcony terrace
   R(3090, 690, 190, 200, '#b8885a');
   for (let y = 690; y < 890; y += 22) R(3090, y, 190, 2, '#9a6a44');
@@ -676,7 +765,12 @@ function drawBuilding(b, q, n, t) {
   else { R(b.door - 60, fy + b.face - 80, 120, 70, '#2a2a38'); }
   if (b.awning) for (let k = 0; k < 6; k++) R(b.door - 60 + k * 20, fy + b.face - 92, 20, 14, k % 2 ? '#ffffff' : b.awning);
   RR(b.x + b.w / 2 - Math.min(b.w * 0.4, 130), fy - 2 - (b.tall ? 0 : 0), Math.min(b.w * 0.8, 260), 28, 8, b.signCol);
-  text(b.sign, b.x + b.w / 2, fy + 12, b.tall ? 15 : 13, '#ffffff');
+  text(b.sign, b.x + b.w / 2, fy + 12, b.tall ? 15 : b.small ? 10 : 13, '#ffffff');
+  if (b.dome) {
+    C(b.x + b.w / 2, b.y + 60, 62, mix('#3a9a7a', '#2a7060', q)); C(b.x + b.w / 2 - 14, b.y + 44, 18, 'rgba(255,255,255,0.25)');
+    R(b.x + b.w / 2 - 3, b.y - 20, 6, 22, '#d8a020'); C(b.x + b.w / 2, b.y - 24, 6, '#d8a020');
+    R(b.x + b.w - 30, b.y - 60, 24, b.h - b.face + 60, '#f4f0e6'); C(b.x + b.w - 18, b.y - 62, 14, mix('#3a9a7a', '#2a7060', q));
+  }
   if (n > 0.15) glow(b.door, fy + b.face, 110, 0.3 * n);
   if (b.neon) glow(b.x + b.w / 2, fy + 12, 160, 0.18 + 0.08 * Math.sin(t * 3), '255,95,150');
 }
@@ -714,7 +808,16 @@ function drawBits(q, n, t) {
   R(1475, 860, 70, 10, '#3a5aa8'); R(1478, 870, 6, 40, '#5a6070'); R(1536, 870, 6, 40, '#5a6070'); text('BUS', 1510, 850, 10, '#3a5aa8');
   R(560, 790, 90, 14, '#a86a44'); // courtyard bench
   R(1780, 1400, 90, 14, '#a86a44'); // park bench
-  R(2460, 1600, 6, 40, '#4a4458'); R(2448, 1600, 30, 10, '#e8eef7'); // Nayla's telescope
+  R(6830, 290, 6, 40, '#4a4458'); R(6818, 290, 30, 10, '#e8eef7'); // Nayla's telescope, up on the hill
+  R(6700, 300, 100, 14, '#a86a44'); // the lookout bench
+  RR(6620, 230, 70, 26, 6, '#6a4228'); text('BUKIT SENJA', 6655, 243, 8, '#ffffff');
+  // basketball hoops
+  for (const hx of [3270, 3890]) { R(hx - 3, 160, 6, 50, '#5a6070'); R(hx - 20, 150, 40, 16, '#ffffff'); C(hx, 172, 10, 'rgba(255,90,40,0.8)'); }
+  // the campfire by the lake
+  C(6820, 1180, 22, '#6a4a3a'); for (let k = 0; k < 3; k++) C(6820 + Math.sin(t * 9 + k) * 4, 1172 - k * 6, 11 - k * 3, ['#ff6a2a', '#ffb02a', '#ffe08a'][k]);
+  // fun fair flags
+  for (let x = 4440; x < 5880; x += 30) C(x, 1095, 6, ['#ff5f96', '#ffcf3f', '#5fc8d8', '#4f8a46'][(x / 30) % 4 | 0]);
+  RR(4420, 1060, 260, 34, 10, '#ff5f96'); text('TAMAN BINTANG ★ FUN FAIR', 4550, 1077, 11, '#ffffff');
   R(80, 1340, 20, 110, '#ffffff'); R(1400, 1340, 20, 110, '#ffffff'); // goals
   // the lifeguard tower and a surfboard on the beach
   R(2980, 2140, 80, 60, '#e8504f'); R(2985, 2200, 6, 60, '#8a6a4a'); R(3049, 2200, 6, 60, '#8a6a4a');
@@ -728,11 +831,124 @@ function drawBits(q, n, t) {
   for (let x = 3095; x < 3280; x += 16) C(x, 700 + Math.sin(x) * 3, 3.5, `rgba(255,220,160,${0.5 + n * 0.5 * (0.6 + 0.4 * Math.sin(t * 3 + x))})`);
   text('♥ BALCONY ♥', 3185, 720, 10, '#ffffff');
   // street lamps
-  for (const x of [1450, 1880, 2540, 3300, 3780, 4300]) { R(x - 3, 850, 6, 50, '#3a3448'); C(x, 846, 8, n > 0.1 ? `rgba(255,230,160,${0.6 + n * 0.4})` : '#d8d0c8'); if (n > 0.1) glow(x, 870, 160, 0.4 * n); }
+  for (const x of LAMPS) { R(x - 3, 850, 6, 50, '#3a3448'); C(x, 846, 8, n > 0.1 ? `rgba(255,230,160,${0.6 + n * 0.4})` : '#d8d0c8'); if (n > 0.1) glow(x, 870, 160, 0.4 * n); }
   // the roof stairs
   R(1300, 380, 36, 150, '#9aa0b0'); for (let y = 390; y < 530; y += 14) R(1300, y, 36, 4, '#7a8090');
   text('ROOF', 1318, 372, 10, '#5a6a7a');
 }
+
+/* ---- the big things at the fun fair, the lake and the beach ---- */
+function drawFerris(q, n, t) {
+  const { x, y, r } = FERRIS;
+  if (!onScreen(x - r - 40, y - r - 40, r * 2 + 80, r * 2 + 260)) return;
+  ctx.fillStyle = 'rgba(30,20,40,0.18)'; ctx.beginPath(); ctx.ellipse(sx(x), sy(y + 180), 110 * S, 22 * S, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#e8eef7'; ctx.lineWidth = 8 * S;
+  ctx.beginPath(); ctx.moveTo(sx(x - 80), sy(y + 180)); ctx.lineTo(sx(x), sy(y)); ctx.lineTo(sx(x + 80), sy(y + 180)); ctx.stroke();
+  ctx.lineWidth = 5 * S; ctx.strokeStyle = mix('#ff7aa8', '#ff9fc2', n);
+  ctx.beginPath(); ctx.arc(sx(x), sy(y), r * S, 0, Math.PI * 2); ctx.stroke();
+  const a0 = t * 0.25;
+  ctx.lineWidth = 2 * S; ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+  for (let k = 0; k < 10; k++) { const a = a0 + (k / 10) * Math.PI * 2; ctx.beginPath(); ctx.moveTo(sx(x), sy(y)); ctx.lineTo(sx(x + Math.cos(a) * r), sy(y + Math.sin(a) * r)); ctx.stroke(); }
+  for (let k = 0; k < 10; k++) {
+    const a = a0 + (k / 10) * Math.PI * 2, cx = x + Math.cos(a) * r, cy = y + Math.sin(a) * r;
+    RR(cx - 16, cy, 32, 26, 6, ['#ff5f96', '#ffcf3f', '#5fc8d8', '#4f8a46', '#8a5ab0'][k % 5]);
+    R(cx - 10, cy + 4, 20, 9, n > 0.2 ? 'rgba(255,230,170,0.95)' : 'rgba(220,240,255,0.9)');
+    if (n > 0.2) C(cx, cy - 2, 3, '#ffe9a8');
+  }
+  C(x, y, 16, '#ffffff'); C(x, y, 8, '#ff5f96');
+}
+function drawCarousel(q, n, t) {
+  if (!onScreen(4560, 1300, 290, 230)) return;
+  ctx.fillStyle = 'rgba(30,20,40,0.18)'; ctx.beginPath(); ctx.ellipse(sx(4700), sy(1490), 110 * S, 24 * S, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffd9e8'; ctx.beginPath(); ctx.ellipse(sx(4700), sy(1470), 100 * S, 32 * S, 0, 0, Math.PI * 2); ctx.fill();
+  for (let k = 0; k < 6; k++) { const a = t * 0.8 + k; const hx = 4700 + Math.cos(a) * 75, hy = 1460 + Math.sin(a) * 20; R(hx - 2, hy - 60, 4, 60, '#d8a020'); RR(hx - 14, hy - 36, 28, 16, 6, ['#ffffff', '#ff9fc2', '#9fe0ff'][k % 3]); }
+  ctx.fillStyle = '#ff5f96'; ctx.beginPath(); ctx.moveTo(sx(4590), sy(1400)); ctx.lineTo(sx(4700), sy(1330)); ctx.lineTo(sx(4810), sy(1400)); ctx.fill();
+  for (let k = 0; k < 8; k++) R(4590 + k * 28, 1398, 14, 10, k % 2 ? '#ffffff' : '#ffcf3f');
+}
+function drawLighthouse(q, n, t) {
+  if (!onScreen(6940, 1700, 140, 340)) return;
+  ctx.fillStyle = 'rgba(30,20,40,0.18)'; ctx.beginPath(); ctx.ellipse(sx(7005), sy(2030), 60 * S, 16 * S, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(sx(6965), sy(2030)); ctx.lineTo(sx(6985), sy(1820)); ctx.lineTo(sx(7025), sy(1820)); ctx.lineTo(sx(7045), sy(2030)); ctx.fill();
+  for (const y of [1870, 1950]) { ctx.fillStyle = '#e8504f'; ctx.fillRect(sx(6975), sy(y), 60 * S, 26 * S); }
+  R(6980, 1790, 50, 32, n > 0.1 ? '#fff3b0' : '#c8e0f0'); R(6975, 1786, 60, 6, '#3a3448'); R(6985, 1770, 40, 18, '#e8504f');
+}
+function drawTent(q) {
+  if (!onScreen(6860, 1060, 170, 140)) return;
+  ctx.fillStyle = 'rgba(30,20,40,0.18)'; ctx.fillRect(sx(6880), sy(1170), 130 * S, 14 * S);
+  ctx.fillStyle = '#ff8a3a'; ctx.beginPath(); ctx.moveTo(sx(6880), sy(1180)); ctx.lineTo(sx(6945), sy(1080)); ctx.lineTo(sx(7010), sy(1180)); ctx.fill();
+  ctx.fillStyle = '#3a2a20'; ctx.beginPath(); ctx.moveTo(sx(6930), sy(1180)); ctx.lineTo(sx(6945), sy(1130)); ctx.lineTo(sx(6960), sy(1180)); ctx.fill();
+}
+
+/* ---- the minimap (press M to make it big) ---- */
+let bigMap = false;
+let mapCache = null;
+function miniMapImage() {
+  if (mapCache) return mapCache;
+  const k = 0.05, c = document.createElement('canvas');
+  c.width = MAP_W * k; c.height = MAP_H * k;
+  const m = c.getContext('2d');
+  const box = (x, y, w, h, col) => { m.fillStyle = col; m.fillRect(x * k, y * k, w * k, h * k); };
+  box(0, 0, MAP_W, MAP_H, '#8fd06e');
+  box(40, 30, 1420, 860, '#a8dc88');
+  box(5960, 60, 1560, 820, '#aae280');
+  box(4420, 1080, 1470, 630, '#f0d8e8'); box(2650, 1080, 850, 640, '#d6c8b4'); box(80, 1110, 1340, 570, '#6cbf5a');
+  box(0, ROAD_Y0, MAP_W, ROAD_Y1 - ROAD_Y0, '#5c5d6e');
+  box(3200, 400, RAIL_X1 - 3200, 120, '#8a7a78');
+  box(0, RIVER_Y0, RIVER_END, RIVER_Y1 - RIVER_Y0, '#5fb0e0'); box(LAKE.x, LAKE.y, LAKE.w, LAKE.h, '#4fa8d8');
+  box(0, RIVER_Y1, MAP_W, SEA_Y - RIVER_Y1, '#f4e2b0'); box(0, SEA_Y, MAP_W, MAP_H - SEA_Y, '#3a90d0');
+  box(PIER.x, PIER.y, PIER.w, PIER.h, '#a8784a');
+  for (const [a, b] of BRIDGES) box(a, RIVER_Y0, b - a, RIVER_Y1 - RIVER_Y0, '#a8784a');
+  for (const b of BUILDINGS) box(b.x, b.y, b.w, b.h, b.roof);
+  m.strokeStyle = '#ff7aa8'; m.lineWidth = 2; m.beginPath(); m.arc(FERRIS.x * k, FERRIS.y * k, FERRIS.r * k, 0, Math.PI * 2); m.stroke();
+  return (mapCache = c);
+}
+function drawMinimap() {
+  if (state.room || !state.started) return;
+  const img = miniMapImage();
+  const w = bigMap ? Math.min(W - 32, 760) : Math.min(220, W * 0.34), h = (w * MAP_H) / MAP_W;
+  const x0 = bigMap ? (W - w) / 2 : W - w - 16, y0 = bigMap ? Math.max(90, (H - h) / 2 - 40) : 112;
+  ctx.save();
+  ctx.globalAlpha = 0.92;
+  ctx.fillStyle = 'rgba(20,10,40,0.6)'; ctx.beginPath(); ctx.roundRect(x0 - 5, y0 - 5, w + 10, h + 10, 10); ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.drawImage(img, x0, y0, w, h);
+  const k = w / MAP_W;
+  // the girls who have time for you
+  for (const c of Object.values(CRUSHES)) { const p = crushPos(c); if (p.room !== '-' && state.met.has(c.id) && (state.missing === c.id || sceneReady(c)) && c.id !== 'mira') { const b = p.room ? BUILDINGS.find((x) => x.room === p.room) : null; const px = b ? b.door : p.room === 'roof' ? ROOF_STAIRS.x : p.x, py = b ? b.y + b.h : p.room === 'roof' ? ROOF_STAIRS.y : p.y; ctx.fillStyle = '#ff5f96'; ctx.beginPath(); ctx.arc(x0 + px * k, y0 + py * k, bigMap ? 5 : 3, 0, Math.PI * 2); ctx.fill(); } }
+  const g = goalPoint();
+  if (g) { ctx.fillStyle = '#ff2a3a'; ctx.beginPath(); ctx.arc(x0 + g.x * k, y0 + g.y * k, 5 + Math.sin(performance.now() / 150) * 1.5, 0, Math.PI * 2); ctx.fill(); }
+  // you
+  ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#3a5aa8'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(x0 + state.x * k, y0 + state.y * k, bigMap ? 6 : 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // the view
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1;
+  ctx.strokeRect(x0 + camX * k, y0 + camY * k, viewW() * k, viewH() * k);
+  ctx.font = `800 ${bigMap ? 13 : 10}px ${FONT}`; ctx.fillStyle = '#ffffff'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+  ctx.fillText(bigMap ? 'tap a place to take an ojek there (+30 min) · M to close' : 'M · map', x0 + w, y0 + h + 6);
+  ctx.restore();
+}
+window.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'm' && state.started && !state.ended) bigMap = !bigMap; });
+canvas.addEventListener('pointerdown', (e) => {
+  // tap the minimap to make it big (and again to close it)
+  if (!state.started || state.room) return;
+  const w = bigMap ? Math.min(W - 32, 760) : Math.min(220, W * 0.34), h = (w * MAP_H) / MAP_W;
+  const x0 = bigMap ? (W - w) / 2 : W - w - 16, y0 = bigMap ? Math.max(90, (H - h) / 2 - 40) : 112;
+  if (!(e.clientX > x0 && e.clientX < x0 + w && e.clientY > y0 && e.clientY < y0 + h)) return;
+  e.stopImmediatePropagation();
+  if (!bigMap) { bigMap = true; return; }
+  // on the big map: take an ojek (a motorbike taxi) to where you tapped
+  if (state.busy || state.ended) return;
+  const tx = ((e.clientX - x0) / w) * MAP_W, ty = ((e.clientY - y0) / h) * MAP_H;
+  let best = null;
+  for (let r = 0; r < 600 && !best; r += 20) for (let a = 0; a < Math.PI * 2 && !best; a += 0.5) { const px = tx + Math.cos(a) * r, py = ty + Math.sin(a) * r; if (!blocked(px, py)) best = [px, py]; }
+  bigMap = false;
+  if (!best || Math.hypot(best[0] - state.x, best[1] - state.y) < 200) return;
+  [state.x, state.y] = best;
+  state.clock = Math.min(DAY_END - 0.05, state.clock + 0.5);
+  snapCamera();
+  toast(`🛵 You took an ojek to ${zoneAt(state.x, state.y)} (+30 min)`);
+  updateHud();
+}, true);
 
 /* ---- the train, now and then ---- */
 let trainX = -2000;
@@ -875,6 +1091,33 @@ function drawRoom(r, q, n, t) {
     RR(780, 260, 160, 140, 10, '#3a2050'); text('OPEN MIC ♪', 860, 280, 11, '#ffd98a');
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,240,180,0.12)'; ctx.beginPath(); ctx.moveTo(sx(840), sy(WALL_H)); ctx.lineTo(sx(880), sy(WALL_H)); ctx.lineTo(sx(940), sy(400)); ctx.lineTo(sx(780), sy(400)); ctx.fill(); ctx.restore();
     text('BINTANG MALL', 330, 210, 13, '#ff5f96');
+  } else if (id === 'cinema') {
+    floor(r, '#3a1a2a', '#321624', 90);
+    roomWall(r, '#1a1420', '#a8303a');
+    const sg = ctx.createLinearGradient(0, sy(10), 0, sy(110));
+    sg.addColorStop(0, '#ffb8d2'); sg.addColorStop(1, '#ffd59a');
+    ctx.fillStyle = sg; ctx.fillRect(sx(120), sy(10), 660 * S, 100 * S);
+    C(450 + Math.sin(t * 0.7) * 120, 60, 14, '#ffffff'); text('♥', 450 + Math.cos(t) * 60, 50, 22, '#ff5f96');
+    text('NOW SHOWING · “Your Name Is Bakso”', 450, 98, 10, '#6a2a3a');
+    for (const s2 of ROOMS.cinema.solids.slice(0, 6)) { R(s2[0], s2[1] + 6, s2[2], s2[3], 'rgba(0,0,0,0.3)'); for (let x = s2[0]; x < s2[0] + s2[2]; x += 32) RR(x + 2, s2[1], 28, s2[3], 6, '#b8304f'); }
+    furniture([ROOMS.cinema.solids[6]], '#ffcf3f', '#ffffff'); text('POPCORN', 135, 500, 11, '#a8303a');
+    glow(450, 60, 380, 0.18, '255,200,220');
+  } else if (id === 'karaoke') {
+    floor(r, '#2a1440', '#24103a', 80);
+    roomWall(r, '#3a1a5a', '#ff5fd8');
+    R(200, 16, 360, 92, '#101020'); text('♪ Kau adalah bintangku… ♪', 380, 50, 13, ['#ffffff', '#ff9fc2', '#9fe0ff'][Math.floor(t * 1.5) % 3]); text('score: 98 ★', 380, 86, 10, '#ffcf3f');
+    furniture([ROOMS.karaoke.solids[0]], '#e03ab8', '#ff8ad8'); furniture([ROOMS.karaoke.solids[1]], '#6a4228', '#8a5a3a');
+    furniture([ROOMS.karaoke.solids[2]], '#3a3a48', '#5a5a6a'); C(650, 170, 18, '#2a2a38'); C(650, 170, 8, '#ff5fd8');
+    R(398, 200, 4, 40, '#c8c8d8'); C(400, 196, 7, '#2a2a38');
+    for (let k = 0; k < 6; k++) glow(100 + k * 120, 200 + Math.sin(t * 2 + k) * 80, 110, 0.18, ['255,95,216', '95,216,255', '255,216,95'][k % 3]);
+  } else if (id === 'mini') {
+    floor(r, '#f0f0f0', '#e0e0e0', 50);
+    roomWall(r, '#ffffff', '#3a8a5a');
+    text('TOKO 24 JAM · open all night', r.w / 2, 40, 15, '#3a8a5a');
+    furniture(ROOMS.mini.solids.slice(0, 4), '#c8d0d8', null);
+    for (const [x, y] of ROOMS.mini.solids.slice(0, 4)) for (let k = 0; k < 19; k++) R(x + 6 + k * 12, y + 6, 9, 26, ['#e8504f', '#ffcf3f', '#4f8a46', '#3a5aa8', '#ff9fc2'][(k + y) % 5]);
+    furniture([ROOMS.mini.solids[4]], '#3a8a5a', '#5aaa7a'); R(540, 405, 50, 24, '#2a2a38');
+    R(60, 128, 120, 30, '#cfeaff'); text('ICE CREAM', 120, 143, 9, '#3a5aa8');
   }
   exitMat(r);
 }
@@ -2556,6 +2799,7 @@ function frame(now) {
     for (const [x, y, sak] of TREES) items.push([y, () => drawTree(x, y, q, t, sak)]);
     for (const [x, y] of PALMS) items.push([y, () => drawPalm(x, y, q, t)]);
     for (const s of STALLS) items.push([s.y + 60, () => drawStall(s, q, n, t)]);
+    items.push([FERRIS.y + 180, () => drawFerris(q, n, t)], [1500, () => drawCarousel(q, n, t)], [2030, () => drawLighthouse(q, n, t)], [1180, () => drawTent(q)]);
   }
   const person = (name, x, y, o) => items.push([y, () => walker(name, { x: sx(x), y: sy(y), k: S * CHAR_K, t, phase: 0, moving: false, seed: x, ...o })]);
   for (const p of friendsHere) if (here(p)) person(p.f.name, p.x, p.y, { face: Math.hypot(state.x - p.x, state.y - p.y) < 220 ? (state.x < p.x ? -1 : 1) : p.face, look: p.f.look, talking: speaking === p.f.name });
@@ -2580,7 +2824,11 @@ function frame(now) {
   }
   if (!inside && n > 0) {
     ctx.fillStyle = `rgba(16,20,60,${0.5 * n})`; ctx.fillRect(0, 0, W, H);
-    for (const x of [1450, 1880, 2540, 3300, 3780, 4300]) glow(x, 870, 190, 0.45 * n);
+    for (const x of LAMPS) glow(x, 870, 190, 0.45 * n);
+    glow(6820, 1180, 200, 0.55 * n, '255,150,80');
+    glow(FERRIS.x, FERRIS.y, 320, 0.35 * n, '255,160,220');
+    glow(7005, 1900, 140, 0.5 * n, '255,240,190');
+    if (onScreen(7005 - 900, 1700, 1800, 900)) { const a = t * 0.8; ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(255,245,200,${0.18 * n})`; ctx.beginPath(); ctx.moveTo(sx(7005), sy(1880)); ctx.lineTo(sx(7005 + Math.cos(a) * 1400 - 120), sy(1880 + Math.sin(a) * 500 + 300)); ctx.lineTo(sx(7005 + Math.cos(a) * 1400 + 120), sy(1880 + Math.sin(a) * 500 + 420)); ctx.fill(); ctx.restore(); }
     for (const b of BUILDINGS) if (onScreen(b.x, b.y, b.w, b.h)) glow(b.door, b.y + b.h, 140, 0.35 * n);
     for (const y of [1145, 1395]) for (let x = 2700; x < 3450; x += 120) glow(x, y, 120, 0.3 * n, '255,200,150');
     glow(HOTEL_BALCONY.x, HOTEL_BALCONY.y - 60, 170, 0.45 * n, '255,190,210');
@@ -2603,6 +2851,7 @@ function frame(now) {
     }
     if (near && !state.busy) bubble(near.x, near.y, `${touch ? '' : 'E · '}${near.who.name}`, t, near.kind === 'crush' ? '#e8417a' : near.kind === 'door' ? '#3a8a5a' : near.kind === 'thing' ? '#c8780a' : '#3a5aa8');
     goalArrow(t);
+    drawMinimap();
   }
   if (!inside) petalsOutside(dt, t);
   drawStage(t);
