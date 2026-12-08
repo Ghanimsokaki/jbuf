@@ -366,6 +366,22 @@ function glow(x, y, r, a, col = '255,214,150') {
 const onScreen = (x, y, w, h) => x + w > camX - 50 && x < camX + viewW() + 50 && y + h > camY - 120 && y < camY + viewH() + 50;
 
 /* ---- the buildings in town ---- */
+/** the squad's houses in the neighbourhood: who lives there, and the one thing in their room that is very them */
+const HOUSES = [
+  ['Hamzah', '#fff2d8', '#c8584a', '🍜', 'Fridge', 'The fridge is 90% bakso. The other 10% is also bakso.', 'a box of Hamzah’s mum’s bakso'],
+  ['Qai', '#e8f0ff', '#3a6ab0', '😴', 'Pillow mountain', 'Qai owns eleven pillows. You lie down for one second and almost fall asleep forever.', 'a warm cup of teh manis'],
+  ['Aboi', '#ffe0e8', '#e07aa6', '🤡', 'Joke book', 'Aboi’s joke book. Page one: “Why did the bakso cross the road?” The rest of the page is empty.', 'a bag of kerupuk'],
+  ['Lindan', '#e8ffe8', '#4f8a46', '🌦️', 'Weather station', 'Lindan’s home weather station predicts “sunny” for Sunday. It also predicted sunny yesterday. It rained.', 'a slice of bolu pandan'],
+  ['Nizam', '#f0e8ff', '#7a5bb5', '🎸', 'Guitar', 'You strum Nizam’s guitar. It sounds terrible. His cat leaves the room.', 'a jar of kue nastar'],
+  ['Zubair', '#fff8d0', '#d8a020', '🎌', 'Anime shelf', 'Two hundred anime figures stare at you. One of them looks a lot like Ana.', 'a pack of Japanese candy'],
+  ['Dyas', '#e8f0ff', '#4f8a46', '🏆', 'Trophy shelf', 'Fourteen football trophies. One of them says “Best Hair 2025”.', 'a bottle of sports drink'],
+  ['Arkan', '#fff2d8', '#c8584a', '🏃', 'Treadmill', 'You try Arkan’s treadmill. It is set to “Olympic”. You fly off the back.', 'a banana protein shake'],
+  ['Ahza', '#ffe0e8', '#3a6ab0', '📷', 'Photo wall', 'Ahza’s wall of photos: the whole squad, three years of school. You’re in most of them, mid-blink.', 'a printed photo of the squad'],
+  ['Ghanim', '#e8eef7', '#2a3a5a', '💻', 'Three monitors', 'Ghanim’s PC has three monitors and one of them says “love_confession_v7_FINAL.exe”.', 'a can of cold coffee'],
+  ['Ghiffy', '#ffe8e0', '#e8504f', '🎮', 'Game console', 'You play one round of a racing game on Ghiffy’s console. You come last. The AI laughs at you.', 'a bag of chips'],
+  ['Haidar', '#fffaf0', '#7a2a3a', '🌹', 'Big mirror', 'Haidar’s mirror has sticky notes on it: “Smile.” “Be smooth.” “Don’t trip on the stairs again.”', 'a single red rose'],
+  ['Athar', '#e8e8ee', '#2a2a3a', '🏍️', 'Motorbike', 'Athar parks his motorbike in the living room. His mum has given up.', 'a spare pink helmet'],
+].map(([who, wall, roof, icon, item, line, snack], i) => ({ who, wall, roof, icon, item, line, snack, x: i < 6 ? 1960 + i * 200 : 4000 + (i - 6) * 200 }));
 const BUILDINGS = [
   { id: 'school', room: 'school', x: 220, y: 300, w: 1080, h: 260, face: 120, wall: '#f2ead8', roof: '#c8584a', sign: 'SMA BINTANG', signCol: '#3a5aa8', door: 760 },
   { id: 'cafe', room: 'cafe', x: 1560, y: 640, w: 300, h: 250, face: 112, wall: '#f2e2c8', roof: '#8a5a3a', sign: 'Kopi Senja ☕', signCol: '#6a4228', door: 1710, awning: '#b8704a' },
@@ -378,8 +394,7 @@ const BUILDINGS = [
   { id: 'karaoke', room: 'karaoke', x: 4960, y: 620, w: 300, h: 270, face: 120, wall: '#5a2a6a', roof: '#2a1030', sign: 'KARAOKE NADA ♪', signCol: '#e03ab8', door: 5110, neon: true },
   { id: 'mini', room: 'mini', x: 5340, y: 660, w: 260, h: 230, face: 110, wall: '#ffffff', roof: '#3a8a5a', sign: 'TOKO 24 JAM', signCol: '#e8504f', door: 5470, awning: '#3a8a5a' },
   { id: 'mosque', x: 1580, y: 70, w: 300, h: 250, face: 110, wall: '#f4f0e6', roof: '#3a8a6a', sign: 'MASJID AL-BINTANG', signCol: '#3a8a6a', door: 1730, dome: true, small: true },
-  ...['Hamzah', 'Qai', 'Aboi', 'Lindan', 'Nizam', 'Zubair'].map((nm, i) => ({ id: `house-${nm}`, x: 1960 + i * 200, y: 120, w: 160, h: 200, face: 95, wall: ['#fff2d8', '#e8f0ff', '#ffe0e8', '#e8ffe8', '#f0e8ff', '#fff8d0'][i], roof: ['#c8584a', '#3a6ab0', '#e07aa6', '#4f8a46', '#7a5bb5', '#d8a020'][i], sign: `${nm}’s house`, signCol: '#6a4a3a', door: 2040 + i * 200, small: true })),
-  ...['Dyas', 'Arkan', 'Ahza'].map((nm, i) => ({ id: `house-${nm}`, x: 4000 + i * 200, y: 120, w: 160, h: 200, face: 95, wall: ['#e8f0ff', '#fff2d8', '#ffe0e8'][i], roof: ['#4f8a46', '#c8584a', '#3a6ab0'][i], sign: `${nm}’s house`, signCol: '#6a4a3a', door: 4080 + i * 200, small: true })),
+  ...HOUSES.map((h, i) => ({ id: `house-${h.who}`, room: `house-${h.who}`, owner: h.who, x: h.x, y: 120, w: 160, h: 200, face: 95, wall: h.wall, roof: h.roof, sign: `${h.who}’s house`, signCol: '#6a4a3a', door: h.x + 80, small: true })),
 ];
 const HOTEL_BALCONY = { x: 3185, y: 790 }; // the terrace beside the hotel, with fairy lights
 const ROOF_STAIRS = { x: 1352, y: 470 };
@@ -448,6 +463,11 @@ ROOMS.mall.solids = [[640, 300, 80, 170], [60, 120, 840, 70]];
 ROOMS.cinema.solids = [...[250, 340, 430].flatMap((y) => [[90, y, 320, 40], [490, y, 320, 40]]), [60, 470, 150, 60]];
 ROOMS.karaoke.solids = [[100, 330, 320, 60], [180, 410, 160, 40], [600, 140, 100, 80]];
 ROOMS.mini.solids = [[60, 170, 240, 40], [380, 170, 240, 40], [60, 300, 240, 40], [380, 300, 240, 40], [470, 400, 160, 50]];
+for (const h of HOUSES) {
+  ROOMS[`house-${h.who}`] = { name: `${h.who}’s house`, label: `${h.who}’s house`, w: 760, h: 520, door: 380, out: { x: h.x + 80, y: 340 }, house: h,
+    // bed, sofa, TV, kitchen counter, dining table, their special thing
+    solids: [[560, 130, 150, 100], [70, 310, 200, 50], [100, 130, 150, 30], [290, 130, 200, 44], [360, 320, 150, 64], [610, 340, 90, 70]] };
+}
 const WALL_H = 120; // the back wall of every room
 
 /** who is inside after school: [room, x, y] */
@@ -485,6 +505,12 @@ const THINGS = [
   { room: null, x: 7005, y: 2060, name: 'Lighthouse', line: 'The old lighthouse. Its light sweeps over the sea at night, like it’s looking for someone.' },
   { room: null, x: PIER.x + 40, y: PIER.y + 560, name: 'End of the pier', line: 'At the end of the pier there is only the sea and the wind. You shout your crush’s name. Only a seagull answers.' },
   { room: null, x: 3560, y: 330, name: 'Basketball hoop', line: 'Swish! A perfect three-pointer. …Kevin wasn’t watching. Shame.' },
+  ...HOUSES.flatMap((h) => [
+    { room: `house-${h.who}`, x: 655, y: 440, name: h.item, line: h.line },
+    { room: `house-${h.who}`, x: 390, y: 205, name: 'Kitchen', gift: h.snack, mum: h.who, line: `${h.who}’s mum is cooking. She hands you ${h.snack}. “For a special someone? Hehe. Go get her, nak.”` },
+    { room: `house-${h.who}`, x: 635, y: 260, name: 'Bed', bed: h.who, line: '' },
+    { room: `house-${h.who}`, x: 175, y: 205, name: 'TV', line: 'The TV is showing a sinetron. A man is confessing to a girl in the rain. She says yes. Everyone cries, including you.' },
+  ]),
   { room: null, x: 1730, y: 345, name: 'Mosque steps', line: 'The call to prayer drifts over the neighbourhood. Hamzah waves from the steps and tells you to come by for iftar some time.' },
 ];
 
@@ -582,6 +608,7 @@ function placeFriends() {
   for (let i = free.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [free[i], free[j]] = [free[j], free[i]]; }
   friendsHere = FRIENDS.filter((f) => f !== state.me).map((f, i) => {
     const s = free[i % free.length];
+    if (afterSchool() && ROOMS[`house-${f.name}`] && r() < 0.3) return { f, room: `house-${f.name}`, x: 200 + r() * 120, y: 420, face: 1 };
     return { f, room: s.room, x: s.x + (i >= free.length ? 60 : 0), y: s.y, face: r() < 0.5 ? 1 : -1 };
   });
 }
@@ -624,6 +651,16 @@ async function goThrough(n) {
 }
 async function useThing(th) {
   const me = state.me.name;
+  if (th.bed) {
+    if (th.bed !== me) { await say('', `That’s ${th.bed}’s bed. You are not sleeping in ${th.bed}’s bed.`); return; }
+    if (state.clock >= DAY_END - 1.1) { await say('', 'You flop onto your own bed… but it’s nearly night. Better not miss anything.'); return; }
+    await say('', 'Home sweet home. You flop onto your bed and close your eyes for a bit…');
+    state.clock = Math.min(DAY_END - 1, state.clock + 1);
+    addSoul('patience');
+    toast('😴 You napped for an hour');
+    updateHud();
+    return;
+  }
   if (!th.gift) { await say('', th.line); return; }
   if (state.gift) { await say('', `You’re already carrying ${state.gift}. Give it to someone first!`); return; }
   if (state.giftDay === state.day) { await say('', 'Your wallet says no. One gift a day, big spender. Come back tomorrow.'); return; }
@@ -1091,6 +1128,27 @@ function drawRoom(r, q, n, t) {
     RR(780, 260, 160, 140, 10, '#3a2050'); text('OPEN MIC ♪', 860, 280, 11, '#ffd98a');
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,240,180,0.12)'; ctx.beginPath(); ctx.moveTo(sx(840), sy(WALL_H)); ctx.lineTo(sx(880), sy(WALL_H)); ctx.lineTo(sx(940), sy(400)); ctx.lineTo(sx(780), sy(400)); ctx.fill(); ctx.restore();
     text('BINTANG MALL', 330, 210, 13, '#ff5f96');
+  } else if (id && id.startsWith('house-')) {
+    const h = r.house, mine = h.who === state.me?.name;
+    floor(r, '#c99a6a', '#b8895a', 50);
+    roomWall(r, h.wall, h.roof);
+    R(40, 30, 120, 70, '#ffffff'); R(44, 34, 112, 62, mix('#9fd0ff', '#ffc89a', q)); // window
+    R(600, 30, 120, 70, '#ffffff'); R(604, 34, 112, 62, mix('#9fd0ff', '#ffc89a', q));
+    RR(200, 26, 340, 44, 10, h.roof); text(mine ? 'HOME SWEET HOME ♥' : `${h.who}’s house`, 370, 48, 14, '#ffffff');
+    // the rug
+    RR(160, 380, 440, 110, 30, 'rgba(255,122,168,0.35)');
+    const [bed, sofa, tv, kitchen, table, thing] = r.solids;
+    furniture([bed], '#ffffff', h.roof); R(bed[0] + 10, bed[1] + 10, 50, 30, '#ffe8f0'); R(bed[0], bed[1] + 50, bed[2], bed[3] - 50, h.roof);
+    furniture([sofa], h.roof, darker(h.roof, 0.8)); R(sofa[0] + 10, sofa[1] + 10, 50, 26, darker(h.roof, 1.15));
+    furniture([tv], '#2a2a38', null); ctx.fillStyle = `hsl(${(t * 40) % 360},55%,62%)`; ctx.fillRect(sx(tv[0] + 8), sy(tv[1] + 4), (tv[2] - 16) * S, (tv[3] - 10) * S);
+    furniture([kitchen], '#e8e0d0', '#ffffff'); C(kitchen[0] + 40, kitchen[1] + 20, 14, '#3a3a48'); C(kitchen[0] + 90, kitchen[1] + 20, 14, '#3a3a48');
+    if (Math.floor(t * 2) % 2) C(kitchen[0] + 40, kitchen[1] + 6, 6, 'rgba(255,255,255,0.6)');
+    furniture([table], '#a8784a', '#c99a6a'); C(table[0] + 40, table[1] + 30, 10, '#ffffff'); C(table[0] + 110, table[1] + 30, 10, '#ffffff');
+    furniture([thing], darker(h.wall, 0.85), null);
+    ctx.font = `${44 * S}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(h.icon, sx(thing[0] + thing[2] / 2), sy(thing[1] + thing[3] / 2));
+    // a photo of the squad on the wall
+    R(470, 74, 60, 36, '#ffffff'); R(474, 78, 52, 28, '#ffc6db');
+    if (n > 0) glow(380, 300, 340, 0.25 * n);
   } else if (id === 'cinema') {
     floor(r, '#3a1a2a', '#321624', 90);
     roomWall(r, '#1a1420', '#a8303a');
@@ -1499,7 +1557,7 @@ function interactables() {
     const r = ROOMS[state.room];
     list.push({ kind: 'door', id: 'out', x: r.door, y: r.h - 20, who: { name: state.room === 'roof' ? 'Go downstairs' : 'Go outside' }, room: null });
   } else {
-    for (const b of BUILDINGS) if (b.room) list.push({ kind: 'door', id: `in-${b.room}`, x: b.door, y: b.y + b.h + 14, who: { name: `Enter ${ROOMS[b.room].label}` }, room: b.room });
+    for (const b of BUILDINGS) if (b.room) list.push({ kind: 'door', id: `in-${b.room}`, x: b.door, y: b.y + b.h + 14, who: { name: b.owner && b.owner === state.me?.name ? 'Go home' : `Enter ${ROOMS[b.room].label}` }, room: b.room });
     list.push({ kind: 'door', id: 'in-roof', x: ROOF_STAIRS.x, y: ROOF_STAIRS.y, who: { name: ROOMS.roof.enter }, room: 'roof' });
   }
   return list;
