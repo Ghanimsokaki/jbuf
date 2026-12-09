@@ -1,11 +1,11 @@
-# Get a Crush Before College
+# Impress a Girl Before College
 
 *An anime movie you play.* Opening title sequence, character introduction
 cards, visual-novel close-ups with expressions, episode title cards for each
 day, speed lines, film grain, and end credits — all drawn in code.
 
 An anime school game in the browser. Five days until graduation, and the squad
-made a pact: **everyone gets a crush before college** — or treats the whole
+made a pact: **everyone impresses a girl before college** — or treats the whole
 squad to bakso.
 
 ## How it plays

@@ -1,7 +1,7 @@
 /**
- * Get a Crush Before College
+ * Impress a Girl Before College
  *
- * Seven days until college. The squad made a pact: everyone gets a crush
+ * Seven days until college. The squad made a pact: everyone impresses a girl
  * before college, or treats everyone to bakso. Pick which friend you are,
  * walk around school, talk to your friends for advice and to four classmates
  * who might become your crush. Every talk with a crush uses up a lunch break
@@ -93,10 +93,10 @@ const FRIENDS = [
       reply: '…Player 2 has joined the game.',
       b: 'So am I your Player 2 now?',
       a: 'Co-op mode. Permanently. No respawns needed.',
-      epilogue: 'Achievement unlocked: Crush Before College (only 0.1% of players get this).',
+      epilogue: 'Achievement unlocked: Impress a Girl Before College (only 0.1% of players get this).',
       bakso: 'GAME OVER. Continue? Ghiffy bought a continue — in bakso, for the whole squad.',
     } },
-  { name: 'Lindan', fates: ['predicted his own crush three days early ✓', 'says the forecast for love is “cloudy, clearing by college”'], role: 'the meteorologist', look: look({ hair: '#2a2230', style: 'short', top: '#6a9a7a', topSh: '#4f7a5f', skin: '#f6cdb2' }),
+  { name: 'Lindan', fates: ['predicted exactly when she’d be impressed. Three days early ✓', 'says the forecast for love is “cloudy, clearing by college”'], role: 'the meteorologist', look: look({ hair: '#2a2230', style: 'short', top: '#6a9a7a', topSh: '#4f7a5f', skin: '#f6cdb2' }),
     line: 'Today’s forecast: sunny, light wind, 80% chance of someone in our squad blushing.',
     hint: ['alya', 'Alya acts tough, but there’s a storm inside. She’s scared of leaving home. Just listen.'],
     end: {
@@ -140,7 +140,7 @@ const FRIENDS = [
       epilogue: 'Zubair got his anime ending. Season two confirmed.',
       bakso: 'No anime ending yet. Zubair says season two will be better. Bakso first, his treat.',
     } },
-  { name: 'Ahza', fates: ['got a photo, and a phone number ✓', 'took 400 photos of everyone else’s crushes'], role: 'the photographer', look: look({ hair: '#3a2a2a', hairHi: '#6a4a44', style: 'curly', camera: true, skin: '#f0c4a4' }),
+  { name: 'Ahza', fates: ['got a photo, and a phone number ✓', 'took 400 photos of everyone else impressing girls'], role: 'the photographer', look: look({ hair: '#3a2a2a', hairHi: '#6a4a44', style: 'curly', camera: true, skin: '#f0c4a4' }),
     line: 'Smile! …That’s the most nervous smile I’ve ever photographed.',
     hint: ['sekar', 'Sekar is drawing everyone in our class. If she asks to draw you, say yes.'],
     end: {
@@ -158,11 +158,11 @@ const FRIENDS = [
       option: '“Are you a vending machine? Because I’d confess to you four times.”',
       reply: '…That is the worst line I have ever heard. …Yes.',
       b: 'Tell me a joke.',
-      a: 'I got a crush before college. …That’s not the joke. That’s the punchline.',
+      a: 'I impressed a girl before college. …That’s not the joke. That’s the punchline.',
       epilogue: 'Aboi’s worst joke worked. Scientists are baffled.',
       bakso: 'Aboi’s joke didn’t land. The squad laughed anyway, then ordered extra bakso on him.',
     } },
-  { name: 'Qai', fates: ['woke up just in time for his crush ✓', 'slept through the whole pact. Peacefully'], role: 'the sleepy one', look: look({ hair: '#2a2236', style: 'messy', sleepy: true, top: '#7a5bb5', topSh: '#5f4590', skin: '#f6cdb2' }),
+  { name: 'Qai', fates: ['woke up just in time to impress her ✓', 'slept through the whole pact. Peacefully'], role: 'the sleepy one', look: look({ hair: '#2a2236', style: 'messy', sleepy: true, top: '#7a5bb5', topSh: '#5f4590', skin: '#f6cdb2' }),
     line: 'Zzz… huh? Graduation? Wake me up when it’s college.',
     hint: ['kirana', '…Kirana got some big news… mumble… scholarship… zzz…'],
     end: {
@@ -182,7 +182,7 @@ const FRIENDS = [
       b: 'You gave me your last meatball today.',
       a: 'I’d give you every meatball. That’s how I know.',
       epilogue: 'Hamzah found something better than bakso. (Don’t tell the bakso.)',
-      bakso: 'Hamzah didn’t get the crush, but he did get bakso. A lot of bakso. Honestly? A win.',
+      bakso: 'Hamzah didn’t impress anyone, but he did get bakso. A lot of bakso. Honestly? A win.',
     } },
   { name: 'Nizam', fates: ['played his song at prom. Someone sang along ✓', 'is still writing the second verse'], role: 'the musician', look: look({ hair: '#2a2230', style: 'beanie', beanie: '#3a3050', top: '#2a2a38', topSh: '#1c1c28', skin: '#f0c4a4' }),
     line: 'I’m writing a song for graduation. It’s in D major. D for Dramatic.',
@@ -503,7 +503,7 @@ const THINGS = [
   { room: null, x: 6820, y: 1210, name: 'Campfire', line: 'You warm your hands by the campfire. Someone left marshmallows. You eat one. Okay, three.' },
   { room: null, x: DOCK.x + 35, y: DOCK.y + 210, name: 'Fishing spot', line: 'You cast a line… and catch an old boot. Then a tiny fish. You let it go. Good luck, little guy.' },
   { room: null, x: 7005, y: 2060, name: 'Lighthouse', line: 'The old lighthouse. Its light sweeps over the sea at night, like it’s looking for someone.' },
-  { room: null, x: PIER.x + 40, y: PIER.y + 560, name: 'End of the pier', line: 'At the end of the pier there is only the sea and the wind. You shout your crush’s name. Only a seagull answers.' },
+  { room: null, x: PIER.x + 40, y: PIER.y + 560, name: 'End of the pier', line: 'At the end of the pier there is only the sea and the wind. You shout her name. Only a seagull answers.' },
   { room: null, x: 3560, y: 330, name: 'Basketball hoop', line: 'Swish! A perfect three-pointer. …Kevin wasn’t watching. Shame.' },
   ...HOUSES.flatMap((h) => [
     { room: `house-${h.who}`, x: 655, y: 440, name: h.item, line: h.line },
@@ -618,7 +618,7 @@ async function addAff(c, n) {
   updateHud();
   if (before < WIN && state.aff[c.id] >= WIN && !c.secret) {
     await wait(900);
-    await say('', `💌 ${c.name} likes you enough to say yes! On Sunday at 18:00 she’ll be waiting on the hotel balcony (next to the Grand Bintang Hotel). Don’t be late.`);
+    await say('', `✨ ${c.name} is impressed by you! On Sunday at 18:00 she’ll be waiting on the hotel balcony (next to the Grand Bintang Hotel) — go and show her the real you. Don’t be late.`);
     closeDialog();
   }
 }
@@ -1051,7 +1051,7 @@ function drawRoom(r, q, n, t) {
     R(40, 18, 340, 84, '#2f5a46'); R(36, 98, 348, 6, '#a8865a');
     const left = DAYS.length - state.day;
     text(left > 1 ? `${left} days until college!` : 'PROM TONIGHT!', 210, 48, 17, '#f4f1e6');
-    text('PACT: a crush before college', 210, 76, 11, '#ffd98a', 700);
+    text('PACT: impress a girl before college', 210, 76, 11, '#ffd98a', 700);
     R(400, 22, 90, 70, '#ffffff'); R(404, 26, 82, 62, mix('#9fd0ff', '#ffc89a', q));
     furniture([[210, 160, 140, 40]], '#8a6a4a', '#a8865a');
     furniture(ROOMS.school.solids.slice(4, 13), '#c99a6a', '#e0b880');
@@ -1287,9 +1287,9 @@ async function crazyEnd(c) {
   document.body.classList.remove('talking');
   $('res-kana').textContent = 'ヤンデレ・エンド';
   $('res-title').innerHTML = `${me} <span class="heart">♥</span> Mira…?`;
-  $('res-sub').textContent = `${me} got a crush before college. Technically, the crush got ${me}. She’ll be there on the first day of college. And the second. And every day after that. ♡`;
+  $('res-sub').textContent = `${me} impressed a girl before college. Technically, she was impressed before ${me} did anything at all. She’ll be there on the first day of college. And the second. And every day after that. ♡`;
   results(c);
-  $('res-list').firstChild.innerHTML = `<b>${me} (you)</b> — Mira said yes before you asked`;
+  $('res-list').firstChild.innerHTML = `<b>${me} (you)</b> — Mira was impressed before you even tried`;
   const cg = document.createElement('img');
   cg.src = './art/ending/mira.webp';
   cg.className = 'crazy-cg';
@@ -1783,12 +1783,12 @@ function updateHud() {
   $('goal').textContent = state.missing
     ? `🚨 ${CRUSHES[state.missing].name} is missing! Find her ${placeNow().where}`
     : isFinal() && top
-    ? `💌 Go to the hotel balcony → confess to ${top.name}!`
+    ? `✨ Go to the hotel balcony → impress ${top.name} for real!`
     : ready
-      ? `💌 ${top.name} would say yes · Sunday 18:00, hotel balcony`
+      ? `✨ ${top.name} is impressed · Sunday 18:00, hotel balcony`
       : state.day === LAST_DAY
         ? 'Last day! Get ♥♥ with someone before 18:00'
-        : 'Goal: ♥♥ with one girl by Sunday 18:00';
+        : 'Goal: impress a girl (♥♥) by Sunday 18:00';
   if (state.gift) $('goal').textContent += ` · 🎁 ${state.gift}`;
   for (const c of Object.values(CRUSHES)) {
     if (!state.met.has(c.id)) continue;
@@ -1876,7 +1876,7 @@ const CHAT = {
 /* ---------------------------------------------- your SOUL, and the questions */
 const SOULS = {
   determination: { name: 'DETERMINATION', col: '#ff2a3a', text: 'You never give up — not on the pact, and not on her.' },
-  bravery: { name: 'BRAVERY', col: '#ff8a1a', text: 'You face scary things head-on: bullies, cars, confessions.' },
+  bravery: { name: 'BRAVERY', col: '#ff8a1a', text: 'You face scary things head-on: bullies, cars, big moments.' },
   justice: { name: 'JUSTICE', col: '#ffd21a', text: 'You stand up for what is right, even when it is hard.' },
   kindness: { name: 'KINDNESS', col: '#2fd05a', text: 'You make everyone around you feel safe and seen.' },
   patience: { name: 'PATIENCE', col: '#38d8f0', text: 'You wait for the right moment — and it always comes.' },
@@ -1894,7 +1894,7 @@ const QUESTIONS = [
   ['You find 100k rupiah on the canteen floor. What do you do?', [['Hand it in to the teacher’s office.', 'integrity', 'A saint. An actual saint.'], ['Buy bakso for the whole squad!', 'kindness', 'Okay, now I’m hungry.'], ['Wait and see if someone comes back for it.', 'patience', 'Very patient. Very you.']]],
   ['A senior is picking on a grade-10 kid. You…', [['Step in. Right now.', 'bravery', 'Whoa. Remind me never to fight you.'], ['Go get a teacher.', 'justice', 'Smart. Rules are rules.'], ['Check the kid is okay afterwards.', 'kindness', 'That’s actually really sweet.']]],
   ['Big exam tomorrow and you understand NOTHING.', [['Study all night. I will not lose.', 'determination', 'Bring snacks. Lots of snacks.'], ['A little bit at a time, every hour.', 'perseverance', 'Slow and steady, huh?'], ['Tell the teacher honestly and ask for help.', 'integrity', 'Brave AND honest. Respect.']]],
-  ['Your crush shows you her drawing. It’s… not great. You say…', [['The truth, but gently.', 'integrity', 'Risky. But she’ll trust you.'], ['I love it, because she made it.', 'kindness', 'Okay that was smooth.'], ['“Teach me to draw too?”', 'patience', 'Ooh, a date disguised as a lesson.']]],
+  ['The girl you like shows you her drawing. It’s… not great. You say…', [['The truth, but gently.', 'integrity', 'Risky. But she’ll trust you.'], ['I love it, because she made it.', 'kindness', 'Okay that was smooth.'], ['“Teach me to draw too?”', 'patience', 'Ooh, a date disguised as a lesson.']]],
   ['The squad dares you to sing on the rooftop. Alone.', [['Give me the mic. NOW.', 'bravery', 'LEGEND.'], ['Only if everyone sings too.', 'justice', 'Fair is fair, I guess.'], ['Practise first, then do it perfectly.', 'perseverance', 'Tomorrow, then. We’re watching.']]],
   ['You missed the bus. The next one is in an hour.', [['Run to school. All the way.', 'determination', 'You are insane. I love it.'], ['Wait and read a book.', 'patience', 'Peaceful. Suspiciously peaceful.'], ['Share an ojek with a classmate.', 'kindness', 'Carpool king.']]],
   ['Someone copies your homework and gets a better grade.', [['Tell the teacher what happened.', 'justice', 'Justice has been served.'], ['Let it go. Karma’s coming.', 'patience', 'Zen mode activated.'], ['Next time I’ll do even better.', 'determination', 'That’s the spirit!']]],
@@ -1906,25 +1906,25 @@ const QUESTIONS = [
   ['You get lost in the haunted house at the night market.', [['Walk deeper in. Ghosts fear ME.', 'bravery', 'The ghosts are scared of you now.'], ['Stay calm and find the exit slowly.', 'patience', 'Calm under pressure.'], ['Keep going until I find my friends.', 'perseverance', 'You’d never leave anyone behind.']]],
   ['The class group chat is roasting someone who isn’t there. You…', [['Tell everyone to stop.', 'justice', 'Chat went silent. Respect.'], ['Message the person to check on them.', 'kindness', 'You’re a good one.'], ['Mute the chat and say nothing.', 'patience', 'Peace and quiet, huh.']]],
   ['You get a 40 on your maths test. Your mum asks how it went.', [['Show her the test. Honest.', 'integrity', 'Brave AND honest. Respect.'], ['“Next one will be 90. Watch me.”', 'determination', 'Big words! Now do it.'], ['Ask her to help me study.', 'patience', 'That’s actually smart.']]],
-  ['A spider is on your crush’s desk. She screams.', [['Catch it and take it outside.', 'bravery', 'Hero. Spider hero.'], ['Calm her down first.', 'kindness', 'Smooth AND sweet.'], ['Let it walk away by itself.', 'patience', 'The spider thanks you.']]],
+  ['A spider is on her desk — the girl you want to impress. She screams.', [['Catch it and take it outside.', 'bravery', 'Hero. Spider hero.'], ['Calm her down first.', 'kindness', 'Smooth AND sweet.'], ['Let it walk away by itself.', 'patience', 'The spider thanks you.']]],
   ['The canteen auntie gives you too much change.', [['Give it back right away.', 'integrity', 'The auntie will love you forever.'], ['Give it back and say thanks for the bakso.', 'kindness', 'Extra meatballs next time, for sure.'], ['Tell her the price is wrong on the menu too.', 'justice', 'A man of the people.']]],
   ['Aboi tells the worst joke you have ever heard.', [['Laugh anyway. He tried.', 'kindness', 'Aboi is crying happy tears.'], ['Tell him honestly it was bad.', 'integrity', 'Ouch. But fair.'], ['Help him fix the punchline.', 'perseverance', 'A comedy duo is born.']]],
   ['Your phone dies right before an important call.', [['Run and borrow a charger.', 'determination', 'Fastest charger hunt in history.'], ['Wait, charge, then call back.', 'patience', 'Calm as a cucumber.'], ['Borrow a friend’s phone and explain.', 'integrity', 'Problem solved.']]],
-  ['It’s pouring rain and your crush forgot her umbrella.', [['Give her mine. I’ll run.', 'kindness', 'You’re going to be SOAKED. Worth it.'], ['Share it and walk her home.', 'bravery', 'That’s basically a date.'], ['Wait with her until it stops.', 'patience', 'Rain dates are the best dates.']]],
+  ['It’s pouring rain and the girl you like forgot her umbrella.', [['Give her mine. I’ll run.', 'kindness', 'You’re going to be SOAKED. Worth it.'], ['Share it and walk her home.', 'bravery', 'That’s basically a date.'], ['Wait with her until it stops.', 'patience', 'Rain dates are the best dates.']]],
   ['You’re picked for a team you didn’t want. You…', [['Give it my everything anyway.', 'perseverance', 'That’s the spirit!'], ['Make friends with the new team.', 'kindness', 'Instant team captain.'], ['Ask the teacher why, politely.', 'justice', 'Fair question.']]],
   ['Qai fell asleep in class. The teacher is coming!', [['Wake him up. Quick!', 'kindness', 'Qai owes you his life.'], ['Let him learn his lesson.', 'justice', 'Harsh. But fair.'], ['Cover for him with a fake question.', 'bravery', 'Legendary teamwork.']]],
-  ['You promised to help a friend move house, but your crush invites you out.', [['Keep my promise to my friend.', 'integrity', 'Friends first. Respect.'], ['Help my friend, then meet her after.', 'perseverance', 'Busy day! You can do it.'], ['Bring her along to help too!', 'kindness', 'Teamwork makes the dream work.']]],
+  ['You promised to help a friend move house, but the girl you like invites you out.', [['Keep my promise to my friend.', 'integrity', 'Friends first. Respect.'], ['Help my friend, then meet her after.', 'perseverance', 'Busy day! You can do it.'], ['Bring her along to help too!', 'kindness', 'Teamwork makes the dream work.']]],
   ['Someone cuts in front of you in the bakso queue.', [['“Excuse me, the line starts back there.”', 'justice', 'Order has been restored.'], ['Let it go. It’s just bakso.', 'patience', 'A zen master of bakso.'], ['Ask if they’re in a hurry. Maybe they are.', 'kindness', 'Wow. So understanding.']]],
   ['A new transfer student is eating lunch alone.', [['Sit with them and say hi.', 'kindness', 'You just made their whole week.'], ['Invite them to sit with the squad.', 'bravery', 'The squad grows!'], ['Give them space, then say hi tomorrow.', 'patience', 'Gentle. Nice.']]],
   ['You’re running the 3 km race and your legs are dying.', [['Keep going. I will NOT stop.', 'determination', 'That’s the spirit!'], ['Slow down, but finish.', 'perseverance', 'Finishing is winning.'], ['Help the guy who fell behind me.', 'kindness', 'Real winner right there.']]],
   ['Your friend borrowed 50k a month ago and forgot.', [['Remind him, nicely.', 'integrity', 'Honest and chill.'], ['Let it go. He’s my friend.', 'kindness', 'Generous!'], ['Wait. He’ll remember.', 'patience', 'Patient… maybe too patient.']]],
   ['The stage lights fail in the middle of the school play.', [['Turn on my phone light and keep going.', 'bravery', 'The show must go on!'], ['Help fix the lights backstage.', 'perseverance', 'Behind-the-scenes hero.'], ['Calm the audience down.', 'kindness', 'Crisis handled.']]],
   ['You find out a teacher marked your friend’s test wrong.', [['Tell the teacher, with proof.', 'justice', 'Justice, served with proof.'], ['Tell my friend so they can ask.', 'integrity', 'Honest and helpful.'], ['Help them prepare what to say.', 'kindness', 'What a friend.']]],
-  ['Your crush says she likes a song you think is terrible.', [['Listen to it ten times. Maybe I’ll like it.', 'perseverance', 'Dedication.'], ['Tell her I don’t like it, but I like her taste.', 'integrity', 'Honest and smooth.'], ['Ask her why she loves it.', 'patience', 'Ooh, deep conversation.']]],
+  ['The girl you like says she loves a song you think is terrible.', [['Listen to it ten times. Maybe I’ll like it.', 'perseverance', 'Dedication.'], ['Tell her I don’t like it, but I like her taste.', 'integrity', 'Honest and smooth.'], ['Ask her why she loves it.', 'patience', 'Ooh, deep conversation.']]],
   ['There’s one slice of martabak left and five people.', [['Cut it into five tiny pieces.', 'justice', 'Perfectly fair.'], ['Give it to whoever is hungriest.', 'kindness', 'Hamzah says thank you.'], ['Rock-paper-scissors. Winner takes all.', 'bravery', 'Risky! I like it.']]],
   ['Your bike gets a flat tyre on the way to school.', [['Push it all the way there.', 'determination', 'Unstoppable.'], ['Fix it myself on the spot.', 'perseverance', 'Bike mechanic unlocked.'], ['Call the squad for help.', 'patience', 'That’s what friends are for.']]],
   ['You see someone drop their wallet on the train.', [['Chase them and give it back.', 'bravery', 'Train hero!'], ['Hand it to the station guard.', 'integrity', 'The right call.'], ['Hold it and wait at the station.', 'patience', 'Patient AND good.']]],
-  ['Your crush is sad but won’t say why.', [['Sit with her quietly.', 'patience', 'Sometimes that’s all she needs.'], ['Buy her favourite snack.', 'kindness', 'Snacks heal all.'], ['Gently ask again later.', 'perseverance', 'She’ll open up.']]],
+  ['The girl you like is sad but won’t say why.', [['Sit with her quietly.', 'patience', 'Sometimes that’s all she needs.'], ['Buy her favourite snack.', 'kindness', 'Snacks heal all.'], ['Gently ask again later.', 'perseverance', 'She’ll open up.']]],
   ['You accidentally break a classroom window with a football.', [['Tell the teacher straight away.', 'integrity', 'That takes guts.'], ['Offer to pay for it.', 'justice', 'Fair and square.'], ['Admit it and help clean up.', 'bravery', 'Owning it. Respect.']]],
   ['A cat steals your fried chicken at the night market.', [['Let it have it. It looks hungry.', 'kindness', 'The cat has adopted you now.'], ['Chase it! That was MY chicken!', 'determination', 'Did you win?'], ['Buy another one. Life goes on.', 'patience', 'Very wise.']]],
   ['You have to give a speech in front of the whole school.', [['Go up there and nail it.', 'bravery', 'Standing ovation!'], ['Practise it fifty times first.', 'perseverance', 'Preparation king.'], ['Speak from the heart, no script.', 'integrity', 'Real and honest.']]],
@@ -1932,7 +1932,7 @@ const QUESTIONS = [
   ['Your friend wants to quit the football team after one loss.', [['“One loss means nothing. Keep going!”', 'determination', 'Captain material.'], ['Listen to why first.', 'patience', 'Good listener.'], ['Train with him every morning.', 'perseverance', 'Morning runs, here we come.']]],
   ['You win a free trip, but only for one person.', [['Give it to my mum.', 'kindness', 'Best kid ever.'], ['Share the prize money with the squad.', 'justice', 'Everybody wins!'], ['Go, and bring back gifts for everyone.', 'integrity', 'Souvenirs for all!']]],
   ['Ghanim’s code crashes right before his demo.', [['Debug it with him all night.', 'perseverance', 'Coffee and code.'], ['Tell him it’s okay to show it anyway.', 'bravery', 'Live demos are scary!'], ['Cheer him up with bakso.', 'kindness', 'Bakso fixes bugs. Probably.']]],
-  ['Last question! Why do you want a crush before college?', [['Because I never give up on a pact.', 'determination', 'A promise is a promise!'], ['Because I want to make someone happy.', 'kindness', 'Aww. Go get her.'], ['Because I want to be honest about my feelings.', 'integrity', 'Then tell her tonight.']]],
+  ['Last question! Why do you want to impress her before college?', [['Because I never give up on a pact.', 'determination', 'A promise is a promise!'], ['Because I want to make someone happy.', 'kindness', 'Aww. Go get her.'], ['Because I want to be honest about my feelings.', 'integrity', 'Then tell her tonight.']]],
 ];
 const Q_PER_DAY = 3, Q_TIMES = [8.5, 12, 16.6];
 let qOrder = null;
@@ -2505,7 +2505,7 @@ async function credits(c) {
   const others = Object.values(CRUSHES).filter((x) => x !== c).map((x) => x.name).join(' · ');
   const squad = FRIENDS.filter((f) => f !== state.me).map((f) => `<p>${f.name} <small>${f.role}</small></p>`).join('');
   roll.innerHTML = `
-    <h2>Get a Crush Before College</h2>
+    <h2>Impress a Girl Before College</h2>
     <h3>Starring</h3><p class="big">${state.me.name}</p><p class="big pink">${c.name}</p>
     <h3>The Squad</h3>${squad}
     <h3>Classmates</h3><p>${others}</p>
@@ -2655,16 +2655,16 @@ async function confession(c) {
   await say('', `Music drifts out from the ballroom. On the balcony, under the fairy lights, ${c.name} turns around.`);
   await say(c.name, `${me}. Your friends said you wanted to tell me something. …Then they ran away.`, 'blush', 'sweat');
   const mine = state.me.end;
-  const i = await choose([mine.option, 'I like you. I have for a while.', '(Say nothing. Just hold out your hand.)']);
+  const i = await choose([mine.option, 'I just wanted you to know: you inspire me. Every day.', '(Say nothing. Just hold out your hand.)']);
   if (state.aff[c.id] < WIN) {
-    await say(c.name, `${me}… you’re really sweet. But I feel like I’ve only just met you.`, 'sad');
+    await say(c.name, `${me}… that’s sweet. But I’m not impressed. Not yet.`, 'sad');
     await say(c.name, 'Text me in college? Let’s see what happens.', 'blush');
     closeDialog();
     await baksoEnd(c);
     return;
   }
   if (i === 0) await say(c.name, mine.reply, 'blush', 'heart');
-  else if (i === 1) await say(c.name, '…Took you long enough. I like you too.', 'blush', 'heart');
+  else if (i === 1) await say(c.name, '…Wow. Okay. I’m actually really impressed, ' + me + '. And I don’t say that to anyone.', 'blush', 'heart');
   else { await say('', `${c.name} looks at your hand for a long moment. Then she takes it.`); await say(c.name, '…Hi.', 'happy', 'heart'); }
   await say(other('Ghiffy', 'Aboi'), '(from the bushes) LET’S GOOOOO!', 'happy', 'shock');
   await say(c.name, 'Were they there the whole time?!', 'surprised', 'sweat');
@@ -2686,7 +2686,7 @@ function results(winner) {
   const ul = $('res-list');
   ul.innerHTML = '';
   const me = document.createElement('li');
-  me.innerHTML = `<b>${state.me.name} (you)</b> ${winner ? `— ${winner.name} said yes ♥` : '— pays for the bakso'}`;
+  me.innerHTML = `<b>${state.me.name} (you)</b> ${winner ? `— ${winner.name} was impressed ♥` : '— pays for the bakso'}`;
   ul.append(me);
   for (const f of FRIENDS) {
     if (f === state.me) continue;
@@ -2709,10 +2709,10 @@ async function baksoEnd(c) {
   $('res-kana').textContent = 'バクソ・エンド';
   $('res-title').textContent = 'Bakso End';
   $('res-sub').textContent = c
-    ? `${c.name} wants to get to know you first. That’s not a no! But a pact is a pact. ${state.me.end.bakso}`
-    : `No crush before college… ${state.me.end.bakso}`;
+    ? `${c.name} wasn’t quite impressed yet. So close! But a pact is a pact. ${state.me.end.bakso}`
+    : `You didn’t impress anyone before college… ${state.me.end.bakso}`;
   const had = c ? Math.min(MAX_AFF, state.aff[c.id]) : 0;
-  $('res-tip').textContent = `How to win: a girl says yes with ♥♥ (4 points). ${c ? `${c.name} was at ${had} of 4.` : 'You didn’t get close to anyone.'} Pick the answers that make her light up (+2), talk to her every day (one new moment a day, then you can hang out for +1), buy her a gift in the shops (+1), and save her on the road for +3.`;
+  $('res-tip').textContent = `How to win: a girl is impressed at ♥♥ (4 points). ${c ? `${c.name} was at ${had} of 4.` : 'You didn’t get close to anyone.'} Pick the answers that make her light up (+2), talk to her every day (one new moment a day, then you can hang out for +1), buy her a gift in the shops (+1), and save her on the road for +3.`;
   $('res-tip').hidden = false;
   results(null);
   document.body.classList.add('show-results');
@@ -2734,7 +2734,7 @@ function happyEnd(c) {
     stopLoop = true;
     document.body.classList.remove('talking');
     $('tc-names').innerHTML = `${state.me.name} <span class="heart">♥</span> ${c.name}`;
-    $('tc-episode').textContent = 'Final Episode · Get a Crush Before College';
+    $('tc-episode').textContent = 'Final Episode · Impress a Girl Before College';
     const L = state.me.look;
     const plain = L.top === SHIRT;
     startEnding({
@@ -2988,13 +2988,13 @@ async function pick(f) {
   const me = f.name;
   await say('', 'Seven days before college. Class 12-A, Monday morning.');
   await say(other('Ghanim', 'Lindan'), 'Alright, everyone. The pact. Say it with me.');
-  await say(other('Ghiffy', 'Arkan'), 'EVERYONE GETS A CRUSH BEFORE COLLEGE!', 'happy', 'shock');
+  await say(other('Ghiffy', 'Arkan'), 'EVERYONE IMPRESSES A GIRL BEFORE COLLEGE!', 'happy', 'shock');
   await say(other('Aboi', 'Zubair'), 'And whoever doesn’t…');
   await say(other('Hamzah', 'Qai'), '…treats the whole squad to bakso. Extra meatballs.', 'smug');
   await say(other('Lindan', 'Nizam'), `${me}, you go first. Don’t make us eat for free. …Actually, do.`);
   await say(me, '…Why does this feel like a trap?', 'annoyed', 'sweat');
   await say('', 'You see the whole town from above: walk with the arrow keys or WASD, anywhere you like. Each day lasts nine minutes, from 07:00 to 21:00. Talk to anyone, anytime: a ♥ over a girl means she has time for you today. After 15:00 everyone heads into town — and some girls are INSIDE the shops: walk up to a door and press ↑ or E to go in.');
-  await say('', 'HOW TO WIN: get ♥♥ (4 points) with one girl — her best answers give +2. On Sunday at 18:00 she waits on the hotel balcony. Confess there. Fewer than ♥♥ = bakso for everyone.');
+  await say('', 'HOW TO WIN: impress one girl until she’s at ♥♥ (4 points) — her favourite answers give +2. On Sunday at 18:00 she waits on the hotel balcony: show her the real you there. Fewer than ♥♥ = bakso for everyone.');
   closeDialog();
   placeFriends();
   state.busy = false;
