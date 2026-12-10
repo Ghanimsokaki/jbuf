@@ -25,10 +25,13 @@
   <div id="hud" class="hud" hidden>
     <p id="quest" class="quest"></p>
     <p id="zone" class="zone"></p>
+    <p id="wallet" class="wallet"></p>
+    <p id="netline" class="netline" hidden></p>
     <p id="goal" class="goal"></p>
     <ul id="hearts" class="hearts" aria-label="Impress meter"></ul>
   </div>
   <div id="toast" class="toast" role="status"></div>
+  <form id="chatbox" class="chatbox" hidden><input id="chat-in" maxlength="80" autocomplete="off" placeholder="Say something to everyone… (Enter)" /></form>
   <button id="save-btn" class="save-btn" type="button" hidden>PUSH HER OUT OF THE WAY! <kbd>F</kbd></button>
 
   <!-- day title, like an anime eyecatch -->
@@ -114,8 +117,13 @@
         Start
       </button>
       <p class="howto">💌 <b>How to win:</b> impress one girl until she’s at <b>♥♥</b>, then meet her on <b>Sunday 18:00</b> on the hotel balcony and show her the real you.</p>
-      <button id="test-open" class="ghost-btn" type="button">🎬 Test scenes</button>
-      <p class="keys"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> / <kbd>WASD</kbd> walk &nbsp;·&nbsp; hold <kbd>Shift</kbd> to run &nbsp;·&nbsp; <kbd>E</kbd> / <kbd>Space</kbd> talk &nbsp;·&nbsp; <kbd>F</kbd> save &nbsp;·&nbsp; <kbd>1</kbd>–<kbd>3</kbd> answer</p>
+      <div class="title-btns">
+        <button id="acct-open" class="ghost-btn" type="button">👤 Sign in · records</button>
+        <button id="mp-open" class="ghost-btn" type="button">🌐 Multiplayer</button>
+        <button id="test-open" class="ghost-btn" type="button">🎬 Test scenes</button>
+      </div>
+      <p id="who-line" class="who-line"></p>
+      <p class="keys"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> / <kbd>WASD</kbd> walk &nbsp;·&nbsp; hold <kbd>Shift</kbd> to run &nbsp;·&nbsp; <kbd>E</kbd> / <kbd>Space</kbd> talk &nbsp;·&nbsp; <kbd>F</kbd> save &nbsp;·&nbsp; <kbd>P</kbd> phone &nbsp;·&nbsp; <kbd>M</kbd> map &nbsp;·&nbsp; <kbd>1</kbd>–<kbd>3</kbd> answer</p>
     </div>
   </section>
 
@@ -145,6 +153,13 @@
         <button type="button" data-t="bully2"><b>Bully 2 · Kevin</b><small>at the train station</small></button>
         <button type="button" data-t="bully3"><b>Bully 3 · Bagas MAX</b><small>the rooftop finale</small></button>
         <button type="button" data-t="quiz"><b>Question time</b><small>what is your SOUL?</small></button>
+        <button type="button" data-t="mg-saman"><b>Tari Saman</b><small>rhythm dance mini game</small></button>
+        <button type="button" data-t="mg-stunt"><b>TokTok stunt</b><small>film a stunt</small></button>
+        <button type="button" data-t="mg-barista"><b>Barista job</b><small>earn money</small></button>
+        <button type="button" data-t="mg-fishing"><b>Fishing</b><small>at the lake</small></button>
+        <button type="button" data-t="mg-basketball"><b>Basketball</b><small>three-pointers</small></button>
+        <button type="button" data-t="mg-laptop"><b>Laptop</b><small>freelance at home</small></button>
+        <button type="button" data-t="mg-pets"><b>Pet shop</b><small>Pipo, Pipi and friends</small></button>
         <button type="button" data-t="scene"><b>Her 3 moments</b><small>all her scenes in a row</small></button>
         <button type="button" data-t="road"><b>Road rescue</b><small>press F / the red button</small></button>
         <button type="button" data-t="prom"><b>Prom night</b><small>full ♥, walk to the balcony</small></button>
@@ -153,6 +168,46 @@
         <button type="button" data-t="yandere"><b>Yandere ending</b><small>Mira’s secret ending</small></button>
       </div>
       <button id="test-close" class="ghost-btn" type="button">← Back</button>
+    </div>
+  </section>
+
+  <!-- account: sign in, records, leaderboard (saved in this browser with IndexedDB) -->
+  <section id="acct" class="select test acct" hidden>
+    <div class="select-inner test-inner">
+      <p class="kana">アカウント</p>
+      <h2 class="select-title">Your account</h2>
+      <div id="acct-out">
+        <div class="acct-form">
+          <input id="acct-name" maxlength="16" autocomplete="username" placeholder="Name" />
+          <input id="acct-pass" type="password" autocomplete="current-password" placeholder="Password" />
+          <div class="acct-row"><button id="acct-signin" class="start small" type="button">Sign in</button><button id="acct-create" class="ghost-btn" type="button">Create account</button></div>
+          <p id="acct-msg" class="acct-msg" role="alert"></p>
+        </div>
+        <p class="small-print">Accounts and records are saved in this browser on this device (IndexedDB). Your password is stored only as a hash.</p>
+      </div>
+      <div id="acct-in" hidden>
+        <p>Signed in as <b id="acct-who"></b></p>
+        <button id="acct-continue" class="start small" type="button" hidden></button>
+        <div id="acct-records"></div>
+        <h3 class="board-title">🏆 Leaderboard on this device</h3>
+        <ol id="acct-board" class="board"></ol>
+        <button id="acct-signout" class="ghost-btn" type="button">Sign out</button>
+      </div>
+      <button id="acct-close" class="ghost-btn" type="button">← Back</button>
+    </div>
+  </section>
+
+  <!-- multiplayer: peer to peer with a room code -->
+  <section id="mp" class="select test acct" hidden>
+    <div class="select-inner test-inner">
+      <p class="kana">マルチプレイ</p>
+      <h2 class="select-title">Multiplayer</h2>
+      <p>Play in the same town with friends, peer to peer. One of you hosts a room and shares the 4-letter code; the others join with it. Then everyone presses <b>Start</b> and picks a character. You each play your own story, but you see each other walking around and can chat with <kbd>T</kbd>.</p>
+      <div class="acct-row"><button id="mp-host" class="start small" type="button">Host a room</button></div>
+      <div class="acct-row"><input id="mp-code" maxlength="4" placeholder="CODE" autocomplete="off" /><button id="mp-join" class="ghost-btn" type="button">Join</button></div>
+      <p id="mp-status" class="acct-msg" role="status"></p>
+      <button id="mp-leave" class="ghost-btn" type="button" hidden>Leave the room</button>
+      <button id="mp-close" class="ghost-btn" type="button">← Back</button>
     </div>
   </section>
 
@@ -183,6 +238,8 @@
       <svg class="on" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <svg class="off" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
+    <button id="phone-btn" class="icon-btn" type="button" aria-label="Phone (P)" title="Phone · TokTok (P)" hidden>📱</button>
+    <button id="chat-btn" class="icon-btn" type="button" aria-label="Chat (T)" title="Chat (T)" hidden>💬</button>
     <button id="skip" class="icon-btn" type="button" aria-label="Skip ahead one hour" title="Skip 1 hour" hidden>
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 6l8 6-8 6zM12 6l8 6-8 6z" fill="currentColor"/></svg>
     </button>

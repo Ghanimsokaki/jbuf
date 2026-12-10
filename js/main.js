@@ -14,6 +14,9 @@ import { LoveSong } from './audio.js';
 import { HeartFx } from './fx.js';
 import { startEnding } from './ending.js';
 import { battle } from './battle.js';
+import { play as playMini, MINIGAME_NAMES } from './minigames.js';
+import { Net } from './net.js';
+import { newRecords, signUp, signIn, saveRecords, allRecords, saveGame, loadGame, clearGame, lastUser } from './store.js';
 import { drawPortrait, drawCharacter } from './portrait.js';
 
 /* real illustrated art: art/<name>.webp, a cut-out bust for every character */
@@ -300,6 +303,7 @@ const state = {
   soul: {}, asked: new Set(), bullyDone: false,
   missing: null, // the girl a bully took somewhere
   fight: null, fightsDone: new Set(), wins: 0,
+  mgDay: {}, petDay: {}, giftTo: {}, // mini games shown off, pets shown, gifts given today
 };
 /** a girl says yes at the confession with at least WIN points (two full hearts) */
 const WIN = 4, MAX_AFF = 6;
@@ -392,6 +396,7 @@ const BUILDINGS = [
   { id: 'mall', room: 'mall', x: 3800, y: 560, w: 500, h: 330, face: 150, wall: '#e8e0f0', roof: '#8a6aa0', sign: 'BINTANG MALL', signCol: '#ff5f96', door: 4050 },
   { id: 'cinema', room: 'cinema', x: 4460, y: 560, w: 420, h: 330, face: 150, wall: '#2a2a3a', roof: '#a8303a', sign: 'BIOSKOP BINTANG', signCol: '#d8a020', door: 4670, neon: true },
   { id: 'karaoke', room: 'karaoke', x: 4960, y: 620, w: 300, h: 270, face: 120, wall: '#5a2a6a', roof: '#2a1030', sign: 'KARAOKE NADA ♪', signCol: '#e03ab8', door: 5110, neon: true },
+  { id: 'petshop', room: 'pets', x: 5640, y: 660, w: 230, h: 230, face: 110, wall: '#fff0f8', roof: '#ff9fc2', sign: 'PET SHOP 🐾', signCol: '#e8417a', door: 5755, awning: '#ff9fc2' },
   { id: 'mini', room: 'mini', x: 5340, y: 660, w: 260, h: 230, face: 110, wall: '#ffffff', roof: '#3a8a5a', sign: 'TOKO 24 JAM', signCol: '#e8504f', door: 5470, awning: '#3a8a5a' },
   { id: 'mosque', x: 1580, y: 70, w: 300, h: 250, face: 110, wall: '#f4f0e6', roof: '#3a8a6a', sign: 'MASJID AL-BINTANG', signCol: '#3a8a6a', door: 1730, dome: true, small: true },
   ...HOUSES.map((h, i) => ({ id: `house-${h.who}`, room: `house-${h.who}`, owner: h.who, x: h.x, y: 120, w: 160, h: 200, face: 95, wall: h.wall, roof: h.roof, sign: `${h.who}’s house`, signCol: '#6a4a3a', door: h.x + 80, small: true })),
@@ -445,6 +450,7 @@ const ROOMS = {
   cinema: { name: 'Bioskop Bintang · inside', label: 'the cinema', w: 900, h: 600, door: 450, out: { x: 4670, y: 925 } },
   karaoke: { name: 'Karaoke Nada · room 3', label: 'Karaoke Nada', w: 760, h: 520, door: 380, out: { x: 5110, y: 925 } },
   mini: { name: 'Toko 24 Jam · inside', label: 'Toko 24 Jam', w: 680, h: 500, door: 340, out: { x: 5470, y: 925 } },
+  pets: { name: 'Pet shop · inside', label: 'the pet shop', w: 720, h: 500, door: 360, out: { x: 5755, y: 925 } },
 };
 // furniture you can't walk through, per room (the top wall is solid everywhere)
 ROOMS.school.solids = [
@@ -462,6 +468,7 @@ ROOMS.hotel.solids = [[330, 120, 520, 120], [90, 210, 170, 90], [180, 440, 90, 7
 ROOMS.mall.solids = [[640, 300, 80, 170], [60, 120, 840, 70]];
 ROOMS.cinema.solids = [...[250, 340, 430].flatMap((y) => [[90, y, 320, 40], [490, y, 320, 40]]), [60, 470, 150, 60]];
 ROOMS.karaoke.solids = [[100, 330, 320, 60], [180, 410, 160, 40], [600, 140, 100, 80]];
+ROOMS.pets.solids = [70, 200, 330, 460, 590].map((x) => [x - 10, 130, 80, 80]);
 ROOMS.mini.solids = [[60, 170, 240, 40], [380, 170, 240, 40], [60, 300, 240, 40], [380, 300, 240, 40], [470, 400, 160, 50]];
 for (const h of HOUSES) {
   ROOMS[`house-${h.who}`] = { name: `${h.who}’s house`, label: `${h.who}’s house`, w: 760, h: 520, door: 380, out: { x: h.x + 80, y: 340 }, house: h,
@@ -501,14 +508,19 @@ const THINGS = [
   { room: null, x: 4700, y: 1530, name: 'Carousel', line: 'You ride a pink carousel horse. A little kid on the next horse gives you a thumbs up.' },
   { room: null, x: 6760, y: 330, name: 'Lookout', line: 'Bukit Senja. From up here you can see the school, the beach and the hotel balcony glowing. People say if you confess here at sunset, it always works.' },
   { room: null, x: 6820, y: 1210, name: 'Campfire', line: 'You warm your hands by the campfire. Someone left marshmallows. You eat one. Okay, three.' },
-  { room: null, x: DOCK.x + 35, y: DOCK.y + 210, name: 'Fishing spot', line: 'You cast a line… and catch an old boot. Then a tiny fish. You let it go. Good luck, little guy.' },
+  { room: null, x: DOCK.x + 35, y: DOCK.y + 210, name: 'Fishing spot 🎣', game: 'fishing' },
   { room: null, x: 7005, y: 2060, name: 'Lighthouse', line: 'The old lighthouse. Its light sweeps over the sea at night, like it’s looking for someone.' },
   { room: null, x: PIER.x + 40, y: PIER.y + 560, name: 'End of the pier', line: 'At the end of the pier there is only the sea and the wind. You shout her name. Only a seagull answers.' },
-  { room: null, x: 3560, y: 330, name: 'Basketball hoop', line: 'Swish! A perfect three-pointer. …Kevin wasn’t watching. Shame.' },
+  { room: null, x: 3560, y: 330, name: 'Three-point challenge 🏀', game: 'basketball' },
+  { room: null, x: 620, y: 712, name: 'Saman stage 💃', game: 'saman', intro: 'The school’s Tari Saman club is one dancer short — and they pulled YOU into the row.' },
+  { room: 'mall', x: 800, y: 470, name: 'Open mic: Tari Saman 💃', game: 'saman', tips: true, intro: 'Open mic night! You and five strangers try Tari Saman on the mall stage.' },
+  { room: 'cafe', x: 100, y: 250, name: 'Work a shift ☕', game: 'barista' },
+  ...Object.keys({ pipo: 1, pipi: 1, mochi: 1, kentang: 1, boba: 1 }).map((id, i) => ({ room: 'pets', x: 100 + i * 130, y: 255, name: `${id[0].toUpperCase()}${id.slice(1)}`, pet: id })),
   ...HOUSES.flatMap((h) => [
     { room: `house-${h.who}`, x: 655, y: 440, name: h.item, line: h.line },
     { room: `house-${h.who}`, x: 390, y: 205, name: 'Kitchen', gift: h.snack, mum: h.who, line: `${h.who}’s mum is cooking. She hands you ${h.snack}. “For a special someone? Hehe. Go get her, nak.”` },
     { room: `house-${h.who}`, x: 635, y: 260, name: 'Bed', bed: h.who, line: '' },
+    { room: `house-${h.who}`, x: 435, y: 410, name: 'Laptop 💻', laptop: h.who },
     { room: `house-${h.who}`, x: 175, y: 205, name: 'TV', line: 'The TV is showing a sinetron. A man is confessing to a girl in the rain. She says yes. Everyone cries, including you.' },
   ]),
   { room: null, x: 1730, y: 345, name: 'Mosque steps', line: 'The call to prayer drifts over the neighbourhood. Hamzah waves from the steps and tells you to come by for iftar some time.' },
@@ -534,7 +546,8 @@ const ZONES = [
   ['Bintang Mall', 3780, 520, 4420, 920],
   ['Bioskop Bintang', 4420, 520, 4920, 920],
   ['Karaoke Nada', 4920, 520, 5300, 920],
-  ['Toko 24 Jam', 5300, 520, 5900, 920],
+  ['Pet shop', 5620, 520, 5900, 920],
+  ['Toko 24 Jam', 5300, 520, 5620, 920],
   ['Bukit Senja (the hill)', 5900, 0, MAP_W, 900],
   ['Main street', 0, 890, MAP_W, 1070],
   ['Football field', 0, 1070, 1480, 1720],
@@ -649,8 +662,12 @@ async function goThrough(n) {
   }
   state.busy = false;
 }
+const GIFT_PRICE = { 'an iced Milo': 15000, 'a pink teddy bear': 20000, 'a little poetry book': 22000, 'a strawberry crepe': 18000, 'a bucket of caramel popcorn': 22000, 'a mango ice cream': 8000, 'a cloud of cotton candy': 10000 };
 async function useThing(th) {
   const me = state.me.name;
+  if (th.game) { await playThing(th); return; }
+  if (th.laptop) { await useLaptop(th.laptop); return; }
+  if (th.pet) { await petShop(th.pet); return; }
   if (th.bed) {
     if (th.bed !== me) { await say('', `That’s ${th.bed}’s bed. You are not sleeping in ${th.bed}’s bed.`); return; }
     if (state.clock >= DAY_END - 1.1) { await say('', 'You flop onto your own bed… but it’s nearly night. Better not miss anything.'); return; }
@@ -663,13 +680,492 @@ async function useThing(th) {
   }
   if (!th.gift) { await say('', th.line); return; }
   if (state.gift) { await say('', `You’re already carrying ${state.gift}. Give it to someone first!`); return; }
-  if (state.giftDay === state.day) { await say('', 'Your wallet says no. One gift a day, big spender. Come back tomorrow.'); return; }
-  await say('', th.line);
+  const price = GIFT_PRICE[th.gift] || 0;
+  if (price && profile.money < price) { await say('', `${th.name}: ${rp(price)}. You only have ${rp(profile.money)}. Work a shift at Kopi Senja, go fishing at the lake, or freelance on your laptop at home.`); return; }
+  await say('', price ? `${th.line} (${rp(price)})` : th.line);
+  if (price) addMoney(-price);
   state.gift = th.gift;
   state.giftDay = state.day;
   toast(`🎁 Got ${th.gift}! Give it to a girl for ♥ +1`);
   updateHud();
   await say(me, 'Now… who should I give this to?', 'blush', 'sweat');
+}
+
+
+/* ================================================ profile, money and records */
+let profile = { ...newRecords('Guest'), guest: true };
+const rp = (n) => `Rp ${Math.round(n).toLocaleString('id-ID')}`;
+const fmt = (n) => (n >= 10000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1)}K` : `${n}`);
+let persistTimer = 0;
+function persist() {
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => { if (!profile.guest) saveRecords(profile).catch(() => {}); }, 400);
+}
+function addMoney(n) {
+  profile.money = Math.max(0, profile.money + n);
+  if (n > 0) profile.earned += n;
+  persist();
+  updateWallet();
+  if (n) toast(`${n > 0 ? '+' : '−'}${rp(Math.abs(n))} 💰`);
+}
+function updateWallet() {
+  const el = $('wallet');
+  if (!el) return;
+  const P = profile.pet && PETS[profile.pet];
+  el.textContent = `💰 ${rp(profile.money)} · 👥 ${fmt(profile.followers)}${P ? ` · ${P.icon} ${P.name}` : ''}`;
+}
+/** mini games and jobs cost time; never past prom or the end of the day */
+function spendTime(h) {
+  const before = state.clock;
+  const cap = state.day === LAST_DAY && before < PROM ? PROM - 0.02 : DAY_END - 0.05;
+  state.clock = Math.max(before, Math.min(cap, before + h));
+  lastHour = Math.floor(state.clock);
+  if (before < SCHOOL_OUT && state.clock >= SCHOOL_OUT) { placeFriends(); toast('🔔 School’s out! Everyone heads into town.'); }
+  updateHud();
+}
+function recordEnd(kind, c) {
+  profile.games++;
+  profile.bullyWins += state.wins;
+  if (kind === 'happy' && c && !profile.impressed.includes(c.name)) profile.impressed.push(c.name);
+  if (kind === 'bakso') profile.bakso++;
+  if (kind === 'yandere') profile.yandere++;
+  persist();
+  if (!profile.guest) clearGame(profile.name).catch(() => {});
+}
+function snapshot() {
+  return {
+    me: state.me.name, day: state.day, clock: state.clock, x: state.x, y: state.y, room: state.room, face: state.face,
+    aff: state.aff, scene: state.scene, seenDay: state.seenDay, visits: state.visits, met: [...state.met], talkedFriend: [...state.talkedFriend],
+    last: state.last, gift: state.gift, giftDay: state.giftDay, soul: state.soul, asked: [...state.asked], fightsDone: [...state.fightsDone],
+    wins: state.wins, mgDay: state.mgDay, petDay: state.petDay, giftTo: state.giftTo, roadDay,
+  };
+}
+function autosave() { if (!profile.guest && state.me && !state.ended) saveGame(profile.name, snapshot()).catch(() => {}); }
+async function resumeGame(d) {
+  const f = FRIENDS.find((x) => x.name === d.me);
+  if (!f) return;
+  $('acct').hidden = true;
+  $('intro').classList.add('gone');
+  startMusic();
+  showcase = null;
+  Object.assign(state, {
+    me: f, day: d.day, clock: d.clock, x: d.x, y: d.y, room: d.room, face: d.face || 1,
+    aff: { ...perCrush(0), ...d.aff }, scene: { ...perCrush(0), ...d.scene }, seenDay: { ...perCrush(-1), ...d.seenDay }, visits: d.visits || {},
+    met: new Set(d.met), talkedFriend: new Set(d.talkedFriend), last: d.last, gift: d.gift, giftDay: d.giftDay ?? -1,
+    soul: d.soul || {}, asked: new Set(d.asked), fightsDone: new Set(d.fightsDone), wins: d.wins || 0,
+    mgDay: d.mgDay || {}, petDay: d.petDay || {}, giftTo: d.giftTo || {}, missing: null, fight: null,
+  });
+  roadDay = d.roadDay ?? -1;
+  lastHour = Math.floor(state.clock);
+  $('hud').hidden = false; $('skip').hidden = false; $('phone-btn').hidden = false;
+  if (touch) $('pad').hidden = false;
+  state.started = true;
+  snapCamera();
+  placeFriends();
+  updateHud();
+  await eyecatch();
+  toast(`Welcome back, ${profile.name}! Saved on ${DAYS[state.day]} morning.`);
+  updateNetLine();
+  state.busy = false;
+}
+
+/* ================================================ mini games in the world */
+const MG_REACT = {
+  saman: (me) => `That was Tari Saman?! Everyone moved like one person… and you were in the middle of it, ${me}. Wow.`,
+  stunt: (me) => `I saw your TokTok! That stunt was actually SO cool, ${me}. Do it again!`,
+  basketball: (me) => `Three-pointers?! Since when can you do that, ${me}?`,
+};
+async function miniGame(kind, opts = {}) {
+  closeDialog();
+  stage.right = null;
+  const musicOn = soundBtn.getAttribute('aria-pressed') === 'true';
+  window.__muted = !musicOn;
+  if (musicOn) fadeTrack(0.12, 400);
+  const r = await playMini(kind, opts);
+  if (musicOn) fadeTrack(0.65, 900);
+  if (!r.quit) {
+    spendTime(opts.hours ?? 0.5);
+    if (r.score > (profile.best[kind] || 0)) { profile.best[kind] = r.score; persist(); }
+  }
+  return r;
+}
+/** show off a good result to one girl for ♥ (once a day per mini game) */
+async function dedicate(kind, r, what) {
+  const me = state.me.name;
+  if (r.quit) return;
+  if (r.ratio < 0.5) { await say('', `Grade ${r.grade}. …Maybe nobody needs to see that ${what}.`); return; }
+  const girls = Object.values(CRUSHES).filter((c) => state.met.has(c.id) && !c.secret).sort((a, b) => state.aff[b.id] - state.aff[a.id]).slice(0, 4);
+  if (!girls.length) { await say('', `Grade ${r.grade}! …But you haven’t met any girls yet to show it to. Go say hi to someone!`); return; }
+  if (state.mgDay[kind] === state.day) { await say('', `Grade ${r.grade}! You already showed off a ${what} today. Don’t overdo it — try again tomorrow.`); return; }
+  await say('', `Grade ${r.grade}! Who do you want to show your ${what} to?`);
+  const i = await choose([...girls.map((c) => `Show ${c.name}`), 'Keep it to myself'], true);
+  if (i >= girls.length) return;
+  const c = girls[i];
+  state.mgDay[kind] = state.day;
+  state.last = c.id;
+  const gain = r.grade === 'S' ? 2 : 1;
+  await say(c.name, MG_REACT[kind](me), 'blush', gain > 1 ? 'heart' : 'sparkle');
+  toast(`${c.name} ♥ +${gain}`);
+  addSoul(kind === 'saman' ? 'perseverance' : 'bravery');
+  closeDialog();
+  await addAff(c, gain);
+}
+async function playThing(th) {
+  const me = state.me.name;
+  if (isFinal()) { await say('', 'Not now — she’s waiting on the hotel balcony!'); return; }
+  if (th.game === 'barista') {
+    await say('Rania', `${me}! We’re SO busy. Grab an apron — I’ll pay you Rp 4.000 for every drink you serve.`, 'happy');
+    const r = await miniGame('barista', { hours: 1 });
+    if (r.quit) return;
+    profile.shifts++;
+    await say('', `Shift done! You served ${r.score} customers.`);
+    addMoney(r.money);
+    if (r.grade === 'S' || r.grade === 'A') { await say('Rania', 'Not bad at all. …Come back tomorrow?', 'blush'); }
+  } else if (th.game === 'saman') {
+    const r = await miniGame('saman', { hours: 0.5, intro: th.intro });
+    if (r.quit) return;
+    const fans = Math.round(r.ratio * 150 + 20), tips = th.tips ? Math.round(r.ratio * 30) * 500 : 0;
+    profile.followers += fans; persist();
+    await say('', `The crowd goes wild! ${fans} people followed your TokTok.${tips ? ` They threw ${rp(tips)} in tips!` : ''}`);
+    if (tips) addMoney(tips);
+    await dedicate('saman', r, 'Tari Saman');
+  } else if (th.game === 'fishing') {
+    const r = await miniGame('fishing', { hours: 0.5 });
+    if (r.quit) return;
+    if (!r.fish) { await say('', 'It got away… The fish is laughing at you somewhere.'); return; }
+    if (r.fish === 'a shiny golden fish' && !state.gift) {
+      await say('', 'A SHINY GOLDEN FISH! People say it brings luck in love.');
+      const i = await choose([`Sell it (${rp(r.money)})`, 'Keep it as a gift for her'], true);
+      if (i === 1) { state.gift = 'a shiny golden fish'; updateHud(); toast('🎁 Give it to a girl for ♥ +1'); return; }
+    } else await say('', `You caught ${r.fish}! You sell it at the night market.`);
+    addMoney(r.money);
+  } else if (th.game === 'basketball') {
+    const r = await miniGame('basketball', { hours: 0.5 });
+    if (r.quit) return;
+    profile.followers += r.score * 10; persist();
+    await dedicate('basketball', r, 'three-pointer streak');
+  }
+}
+
+/* ---- the phone: TokTok ---- */
+async function filmStunt() {
+  const r = await miniGame('stunt', { hours: 0.5, intro: `@${profile.name.toLowerCase().replace(/\s+/g, '')} is about to go viral. Maybe.` });
+  if (r.quit) return;
+  const views = Math.round((300 + profile.followers * 0.6) * (0.25 + r.ratio * 2) * (0.7 + Math.random() * 0.6));
+  const gain = Math.round(views * (0.04 + r.ratio * 0.14));
+  profile.followers += gain; profile.videos++; persist();
+  updateWallet();
+  await say('', `Posted on TokTok! ${fmt(views)} views and ${fmt(gain)} new followers.`);
+  if (gain >= 20) { await say('', `TokTok sends you a creator bonus.`); addMoney(gain * 25); }
+  await dedicate('stunt', r, 'stunt video');
+}
+async function openPhone() {
+  if (!state.started || state.ended || state.busy) return;
+  state.busy = true;
+  stage.right = null;
+  await say('', `📱 TokTok · @${profile.name.toLowerCase().replace(/\s+/g, '')} · ${fmt(profile.followers)} followers · ${profile.videos} videos · ${rp(profile.money)} in your wallet`);
+  const i = await choose(['🎬 Film a stunt (30 min)', '📊 My records', '❌ Close'], true);
+  closeDialog();
+  if (i === 0) { if (isFinal()) await say('', 'Not now — she’s waiting on the hotel balcony!'); else await filmStunt(); }
+  if (i === 1) openAccount();
+  closeDialog();
+  updateWallet();
+  if (!state.ended) state.busy = false;
+}
+/* ---- laptops in the houses ---- */
+async function useLaptop(owner) {
+  const me = state.me.name;
+  if (owner !== me) {
+    await say('', `${owner}’s laptop. The password hint says: “${{ Hamzah: 'bakso', Qai: 'zzz', Aboi: 'haha', Ghanim: 'it is NOT password123' }[owner] || 'my favourite food'}”. Better not.`);
+    return;
+  }
+  await say('', `💻 Your laptop. The wallpaper is the squad at the beach. ${rp(profile.money)} in your account.`);
+  const i = await choose(['💼 Freelance work (1 hour)', '🎬 Film a stunt for TokTok', '📊 My records', '❌ Close'], true);
+  closeDialog();
+  if (i === 0) {
+    if (isFinal()) { await say('', 'Not tonight. She’s waiting!'); return; }
+    const r = await miniGame('typing', { hours: 1 });
+    if (r.quit) return;
+    profile.shifts++;
+    await say('', `The client is happy! ${r.score} captions done.`);
+    addMoney(r.money);
+  } else if (i === 1) {
+    if (isFinal()) { await say('', 'Not tonight. She’s waiting!'); return; }
+    await filmStunt();
+  } else if (i === 2) openAccount();
+}
+
+/* ================================================ pets */
+const PETS = {
+  pipo: { name: 'Pipo', kind: 'spider', icon: '🕷️', price: 25000, col: '#3a5aa8', desc: 'a fluffy blue jumping spider with huge shiny eyes', hello: 'Pipo waves one tiny leg at you.' },
+  pipi: { name: 'Pipi', kind: 'spider', icon: '🕷️', price: 25000, col: '#ff7aa8', desc: 'a tiny pink jumping spider, Pipo’s little sister', hello: 'Pipi does a little jump of joy.' },
+  mochi: { name: 'Mochi', kind: 'cat', icon: '🐱', price: 60000, col: '#f4e2c8', desc: 'a round, fluffy cream cat who loves naps', hello: 'Mochi purrs and headbutts your leg.' },
+  kentang: { name: 'Kentang', kind: 'chicken', icon: '🐔', price: 20000, col: '#ffffff', desc: 'a very brave chicken. Probably the bravest in Bintang', hello: 'Kentang clucks like a war cry.' },
+  boba: { name: 'Boba', kind: 'turtle', icon: '🐢', price: 35000, col: '#4f8a46', desc: 'a slow, wise little turtle', hello: 'Boba blinks. Very slowly.' },
+};
+const PET_LOVE = { spider: ['sekar', 'nayla', 'renata', 'kirana'], cat: ['ana', 'alya', 'putri', 'nadia', 'rania', 'thisa'], chicken: ['thisa', 'rania', 'kirana', 'renata'], turtle: ['alya', 'nayla', 'sekar', 'renata', 'ana'] };
+const PET_LINE = {
+  spider: (n) => `Is that a jumping spider?! Look at its little eyes! Hi, ${n}! …Okay, you have good taste in pets.`,
+  cat: (n) => `A CAT! Can I hold ${n}? …I’m never giving ${n} back. Just so you know.`,
+  chicken: (n) => `You walk around town with a chicken? …${n} is honestly the coolest one in the squad.`,
+  turtle: (n) => `A little turtle! ${n} is so calm. You must be a patient person, huh?`,
+};
+async function petShop(id) {
+  const P = PETS[id];
+  if (profile.pets.includes(id)) {
+    if (profile.pet === id) { profile.pet = null; await say('', `${P.name} curls up for a rest here at the pet shop. Pick ${P.name} up any time.`); }
+    else { profile.pet = id; await say('', `${P.name} jumps onto your shoulder! ${P.hello}`); }
+    persist(); updateWallet();
+    return;
+  }
+  await say('', `${P.icon} ${P.name}: ${P.desc}. ${rp(P.price)}.`);
+  const i = await choose([`Adopt ${P.name} (${rp(P.price)})`, 'Not now'], true);
+  if (i !== 0) return;
+  if (profile.money < P.price) { await say('', `You only have ${rp(profile.money)}. Work a shift at Kopi Senja, go fishing at the lake, or freelance on your laptop at home.`); return; }
+  addMoney(-P.price);
+  profile.pets.push(id); profile.pet = id; persist(); updateWallet();
+  await say('', `${P.name} is yours! ${P.hello} ${P.name} will follow you everywhere now.`);
+  addSoul('kindness');
+}
+async function petReaction(c) {
+  const P = PETS[profile.pet];
+  const loves = PET_LOVE[P.kind].includes(c.id) || c.id === 'mira';
+  if (c.id === 'mira') { await say(c.name, `${P.name}! I already know ${P.name}’s name. And birthday. Hehe. ♡`, 'happy', 'heart'); return; }
+  if (loves) {
+    await say(c.name, PET_LINE[P.kind](P.name), 'happy', 'heart');
+    toast(`${P.icon} ${c.name} loves ${P.name}! ♥ +1`);
+    closeDialog();
+    await addAff(c, 1);
+  } else if (P.kind === 'spider') await say(c.name, `AAAH! Is that a SPIDER on your shoulder?! …It has a NAME? ${P.name}?! Keep it away from me!`, 'surprised', 'shock');
+  else await say(c.name, `Oh, a ${P.kind}! Hi, ${P.name}.`, 'happy');
+}
+function petActs() {
+  const P = profile.pet && PETS[profile.pet];
+  if (!P) return [];
+  return [{
+    spider: { label: `Send ${P.name} in 🕷️`, conf: 9, mercy: 8, trait: 'bravery', text: `* ${P.name} hops onto his shoulder. He SCREAMS. He is very, very scared of spiders.`, reply: 'GET IT OFF! GET IT OFF!' },
+    cat: { label: `${P.name}: purr 🐱`, mercy: 26, trait: 'kindness', text: `* ${P.name} rubs against his leg and purrs. His bully face is melting.`, reply: '…okay that’s actually cute.' },
+    chicken: { label: `${P.name}: charge! 🐔`, conf: 7, mercy: 6, trait: 'bravery', text: `* ${P.name} chases him in circles, flapping and clucking.`, reply: 'WHY IS THERE A CHICKEN?!' },
+    turtle: { label: `${P.name}: stare 🐢`, mercy: 18, trait: 'patience', text: `* ${P.name} looks up at him very, very slowly. He feels judged.`, reply: '…stop looking at me like that.' },
+  }[P.kind]];
+}
+/** a pet drawn on the screen at X, Y (its feet), k = scale */
+function drawPetAt(kind, col, X, Y, k, t, moving, face = 1) {
+  ctx.save();
+  ctx.translate(X, Y);
+  ctx.scale(k * face, k);
+  ctx.fillStyle = 'rgba(30,20,40,0.2)'; ctx.beginPath(); ctx.ellipse(0, 0, 14, 4, 0, 0, Math.PI * 2); ctx.fill();
+  const step = moving ? Math.sin(t * 16) : 0, bob = moving ? Math.abs(Math.sin(t * 10)) * 2 : Math.sin(t * 2) * 0.6;
+  if (kind === 'spider') {
+    ctx.strokeStyle = '#2a2030'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) {
+      const a = (i - 1.5) * 0.45, w = (i % 2 ? step : -step) * 3;
+      ctx.beginPath(); ctx.moveTo(s * 4, -12 - bob); ctx.quadraticCurveTo(s * 14, -22 - bob + i * 3 + w, s * (16 + i * 2), -2 + i * 0.5);
+      ctx.stroke(); void a;
+    }
+    ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(-7, -12 - bob, 10, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = darker(col, 0.75); ctx.beginPath(); ctx.arc(5, -14 - bob, 7.5, 0, Math.PI * 2); ctx.fill();
+    for (const ex of [3, 9]) { ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(ex, -15 - bob, 3, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex + 1, -16 - bob, 1, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#ff9fc2'; ctx.beginPath(); ctx.arc(-7, -15 - bob, 2.5, 0, Math.PI * 2); ctx.fill();
+  } else if (kind === 'cat') {
+    ctx.strokeStyle = col; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-12, -10); ctx.quadraticCurveTo(-22, -16 + step * 3, -18, -26); ctx.stroke();
+    ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(-2, -9 - bob, 13, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(10, -18 - bob, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(4, -23 - bob); ctx.lineTo(6, -31 - bob); ctx.lineTo(10, -25 - bob); ctx.moveTo(11, -25 - bob); ctx.lineTo(16, -31 - bob); ctx.lineTo(17, -22 - bob); ctx.fill();
+    ctx.fillStyle = '#2a2030'; ctx.beginPath(); ctx.arc(8, -19 - bob, 1.4, 0, Math.PI * 2); ctx.arc(13, -19 - bob, 1.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ff9fc2'; ctx.beginPath(); ctx.arc(11, -16 - bob, 1.2, 0, Math.PI * 2); ctx.fill();
+  } else if (kind === 'chicken') {
+    ctx.strokeStyle = '#ff9a2a'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-2, -4); ctx.lineTo(-3 + step * 2, 0); ctx.moveTo(3, -4); ctx.lineTo(4 - step * 2, 0); ctx.stroke();
+    ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(0, -13 - bob, 10, 10, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(7, -24 - bob, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e8304f'; ctx.beginPath(); ctx.arc(6, -31 - bob, 3, 0, Math.PI * 2); ctx.arc(9, -30 - bob, 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffb02a'; ctx.beginPath(); ctx.moveTo(12, -25 - bob); ctx.lineTo(17, -23 - bob); ctx.lineTo(12, -21 - bob); ctx.fill();
+    ctx.fillStyle = '#2a2030'; ctx.beginPath(); ctx.arc(9, -25 - bob, 1.3, 0, Math.PI * 2); ctx.fill();
+  } else if (kind === 'turtle') {
+    ctx.fillStyle = '#a8c870'; for (const [lx, ly] of [[-9, -2], [7, -2]]) { ctx.beginPath(); ctx.arc(lx + step, ly, 3, 0, Math.PI * 2); ctx.fill(); }
+    ctx.beginPath(); ctx.arc(15, -7 - bob, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(0, -8 - bob, 13, 9, 0, Math.PI, 0); ctx.fill();
+    ctx.strokeStyle = darker(col, 0.7); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-6, -8 - bob); ctx.lineTo(-3, -15 - bob); ctx.lineTo(3, -15 - bob); ctx.lineTo(6, -8 - bob); ctx.stroke();
+    ctx.fillStyle = '#2a2030'; ctx.beginPath(); ctx.arc(17, -8 - bob, 1.2, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+/** your pet follows a few steps behind you */
+const petFollow = { on: false, x: 0, y: 0, room: null, face: 1, moving: false, trail: [] };
+function updatePet(dt) {
+  if (!profile.pet || !state.me || !state.started) { petFollow.on = false; petFollow.trail.length = 0; return; }
+  petFollow.trail.push({ x: state.x - 30 * state.face, y: state.y + 8, room: state.room || null });
+  if (petFollow.trail.length > 16) petFollow.trail.shift();
+  const p = petFollow.trail[0];
+  if (!petFollow.on || petFollow.room !== p.room) { Object.assign(petFollow, { x: p.x, y: p.y, room: p.room }); petFollow.on = true; }
+  petFollow.moving = Math.hypot(p.x - petFollow.x, p.y - petFollow.y) > 0.8;
+  if (Math.abs(p.x - petFollow.x) > 0.6) petFollow.face = p.x > petFollow.x ? 1 : -1;
+  petFollow.x += (p.x - petFollow.x) * Math.min(1, dt * 8);
+  petFollow.y += (p.y - petFollow.y) * Math.min(1, dt * 8);
+}
+
+/* ================================================ multiplayer (peer to peer) */
+const others = new Map(); // peer id -> { name, who, x, y, tx, ty, room, face, moving, running, phase, chat, chatT }
+let myChat = null;
+const net = new Net(onNet, (s) => { $('mp-status').textContent = s; if (state.started) toast(`🌐 ${s}`); updateNetLine(); });
+function onNet(msg, from) {
+  if (msg.t === 'bye') { const o = others.get(from); others.delete(from); if (o?.name) toast(`🌐 ${o.name} left`); updateNetLine(); return; }
+  let o = others.get(from);
+  if (!o) { o = { x: 0, y: 0, tx: 0, ty: 0, phase: 0, fresh: true }; others.set(from, o); }
+  if (msg.t === 'hello' || msg.t === 'pos') {
+    if (msg.name) { if (!o.name) toast(`🌐 ${String(msg.name).slice(0, 16)} is here!`); o.name = String(msg.name).slice(0, 16); }
+    if (FRIENDS.some((f) => f.name === msg.who)) o.who = msg.who;
+  }
+  if (msg.t === 'pos') {
+    Object.assign(o, { tx: +msg.x || 0, ty: +msg.y || 0, room: msg.room || null, face: msg.face === -1 ? -1 : 1, moving: !!msg.moving, running: !!msg.running });
+    if (o.fresh) { o.x = o.tx; o.y = o.ty; o.fresh = false; }
+  }
+  if (msg.t === 'chat') { o.chat = String(msg.text || '').slice(0, 80); o.chatT = 6; }
+  if (msg.t === 'hello' && net.host) net.send({ t: 'hello', name: profile.name, who: state.me?.name });
+  updateNetLine();
+}
+function updateNetLine() {
+  const el = $('netline');
+  if (!el) return;
+  el.hidden = !net.online;
+  el.textContent = net.online ? `🌐 Room ${net.code} · ${others.size + 1} online · T to chat` : '';
+  $('chat-btn').hidden = !net.online || !state.started;
+}
+let netTimer = 0;
+function netTick(dt) {
+  for (const o of others.values()) {
+    o.x += (o.tx - o.x) * Math.min(1, dt * 10); o.y += (o.ty - o.y) * Math.min(1, dt * 10);
+    if (o.moving) o.phase += dt * (o.running ? 15 : 11);
+    if (o.chatT > 0) o.chatT -= dt;
+  }
+  if (myChat && (myChat.t -= dt) <= 0) myChat = null;
+  if (!net.online || !state.me || !state.started) return;
+  netTimer -= dt;
+  if (netTimer > 0) return;
+  netTimer = 0.1;
+  net.send({ t: 'pos', name: profile.name, who: state.me.name, x: Math.round(state.x), y: Math.round(state.y), room: state.room || null, face: state.face, moving: state.moving, running: !!(keys.has('shift') || hold.run) });
+}
+function openChat() {
+  if (!net.online || !state.started) return;
+  const box = $('chatbox');
+  box.hidden = false;
+  $('chat-in').value = '';
+  $('chat-in').focus();
+  keys.clear();
+}
+$('chatbox').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = $('chat-in').value.trim().slice(0, 80);
+  $('chatbox').hidden = true;
+  $('chat-in').blur();
+  if (!text) return;
+  net.send({ t: 'chat', text });
+  myChat = { text, t: 6 };
+});
+$('chat-in').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { $('chatbox').hidden = true; $('chat-in').blur(); } });
+$('chat-btn').addEventListener('click', openChat);
+$('phone-btn').addEventListener('click', openPhone);
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || !state.started || state.ended) return;
+  const k = e.key.toLowerCase();
+  if (k === 't' && net.online && !state.busy) { e.preventDefault(); openChat(); }
+  if (k === 'p' && !state.busy) { e.preventDefault(); openPhone(); }
+});
+/** a little speech bubble over someone, in world coordinates */
+function chatBubble(x, y, text) {
+  const k = Math.max(S, 0.8);
+  ctx.font = `700 ${12 * k}px ${FONT}`;
+  const w = Math.min(ctx.measureText(text).width, 260 * k) + 18 * k, bx = sx(x), by = sy(y - 112);
+  ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.beginPath(); ctx.roundRect(bx - w / 2, by - 24 * k, w, 24 * k, 10 * k); ctx.fill();
+  ctx.fillStyle = '#2a2050'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, bx, by - 12 * k, 260 * k);
+}
+
+/* ================================================ the title-screen panels */
+function recordsHtml(r) {
+  const best = Object.entries(r.best || {}).map(([k, v]) => `${MINIGAME_NAMES[k] || k}: ${v}`).join(' · ') || '—';
+  return `<ul class="rec">
+    <li><b>${r.games}</b> games played</li>
+    <li><b>${r.impressed.length}</b> girls impressed ${r.impressed.length ? `(${r.impressed.join(', ')})` : ''}</li>
+    <li><b>${r.bakso}</b> bakso endings · <b>${r.yandere}</b> yandere endings</li>
+    <li><b>${r.bullyWins}</b> bullies beaten</li>
+    <li>💰 <b>${rp(r.money)}</b> · earned ${rp(r.earned)} in ${r.shifts} shifts</li>
+    <li>👥 <b>${fmt(r.followers)}</b> TokTok followers · ${r.videos} videos</li>
+    <li>🐾 ${r.pets.length ? r.pets.map((p) => `${PETS[p].icon} ${PETS[p].name}`).join(' ') : 'no pets yet'}</li>
+    <li>🏆 best: ${best}</li></ul>`;
+}
+async function refreshAccount() {
+  const inside = !profile.guest;
+  $('acct-out').hidden = inside;
+  $('acct-in').hidden = !inside;
+  $('who-line').textContent = inside ? `👤 Signed in as ${profile.name}` : '👤 Playing as a guest (progress is not saved)';
+  if (inside) {
+    $('acct-who').textContent = profile.name;
+    $('acct-records').innerHTML = recordsHtml(profile);
+    const save = await loadGame(profile.name).catch(() => null);
+    $('acct-continue').hidden = !save || state.started;
+    $('acct-continue').textContent = save ? `▶ Continue: ${save.me}, ${DAYS[save.day]}` : '';
+    const all = (await allRecords().catch(() => [])).sort((a, b) => b.impressed.length - a.impressed.length || b.followers - a.followers).slice(0, 10);
+    $('acct-board').innerHTML = all.map((r) => `<li${r.name === profile.name ? ' class="me"' : ''}><b>${r.name.replace(/[<>&]/g, '')}</b> · ${r.impressed.length} impressed · ${fmt(r.followers)} followers · ${rp(r.money)}</li>`).join('');
+  }
+  updateWallet();
+}
+function openAccount() { $('acct').hidden = false; refreshAccount(); }
+$('acct-open').addEventListener('click', openAccount);
+$('acct-close').addEventListener('click', () => { $('acct').hidden = true; });
+async function doSign(create) {
+  const name = $('acct-name').value, pass = $('acct-pass').value;
+  $('acct-msg').textContent = '';
+  try {
+    profile = create ? await signUp(name, pass) : await signIn(name, pass);
+    lastUser(profile.name);
+    $('acct-pass').value = '';
+    refreshAccount();
+  } catch (e) { $('acct-msg').textContent = e.message; }
+}
+$('acct-signin').addEventListener('click', () => doSign(false));
+$('acct-create').addEventListener('click', () => doSign(true));
+$('acct-pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSign(false); });
+$('acct-signout').addEventListener('click', () => { profile = { ...newRecords('Guest'), guest: true }; lastUser(null); refreshAccount(); });
+$('acct-continue').addEventListener('click', async () => { const d = await loadGame(profile.name).catch(() => null); if (d) resumeGame(d); });
+$('acct-name').value = lastUser() || '';
+
+$('mp-open').addEventListener('click', () => { $('mp').hidden = false; });
+$('mp-close').addEventListener('click', () => { $('mp').hidden = true; });
+$('mp-host').addEventListener('click', async () => {
+  $('mp-status').textContent = 'Opening a room…';
+  try { const code = await net.hostRoom(); $('mp-code').value = code; $('mp-leave').hidden = false; updateNetLine(); }
+  catch (e) { $('mp-status').textContent = `Could not host: ${e.message}`; }
+});
+$('mp-join').addEventListener('click', async () => {
+  $('mp-status').textContent = 'Connecting…';
+  try { await net.joinRoom($('mp-code').value); net.send({ t: 'hello', name: profile.name, who: state.me?.name }); $('mp-leave').hidden = false; updateNetLine(); }
+  catch (e) { $('mp-status').textContent = `Could not join: ${e.message}`; }
+});
+$('mp-leave').addEventListener('click', () => { net.leave(); others.clear(); $('mp-leave').hidden = true; $('mp-status').textContent = 'You left the room.'; updateNetLine(); });
+
+/* ================================================ place names on the big map */
+const MAP_LABELS = [
+  ['SMA Bintang', 760, 430], ['Courtyard', 760, 740], ['Behind the school', 760, 160], ['Masjid', 1730, 190], ['Squad houses', 2560, 220], ['Basketball', 3580, 160],
+  ['Kopi Senja', 1710, 760], ['Game Center', 2040, 740], ['Toko Buku', 2340, 780], ['Grand Bintang Hotel', 2820, 600], ['Balcony ♥', 3185, 790],
+  ['Train station', 3530, 760], ['Bintang Mall', 4050, 720], ['Cinema', 4670, 720], ['Karaoke', 5110, 760], ['Toko 24 Jam', 5470, 790], ['Pet shop', 5755, 790],
+  ['More houses', 4600, 200], ['Bukit Senja', 6760, 300], ['Football field', 750, 1400], ['Riverside park', 2060, 1330], ['Night market', 3070, 1290],
+  ['Fun fair', 5100, 1160], ['Lake & camp', 6650, 1520], ['River', 1000, 1780], ['Beach', 2000, 2200], ['Pier', 6540, 2650], ['Lighthouse', 7005, 2120], ['The sea', 3800, 2850],
+];
+function drawMapLabels(x0, y0, k) {
+  ctx.font = `800 11px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const [name, x, y] of MAP_LABELS) {
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,10,40,0.85)'; ctx.strokeText(name, x0 + x * k, y0 + y * k);
+    ctx.fillStyle = '#ffffff'; ctx.fillText(name, x0 + x * k, y0 + y * k);
+  }
+}
+/** the place you need to go, for the goal arrow */
+function goalName() {
+  if (state.missing) return placeNow().where;
+  if (isFinal() && topCrush()) return 'the hotel balcony';
+  return '';
 }
 
 /* ================================================== drawing the town */
@@ -844,6 +1340,7 @@ function drawBits(q, n, t) {
   // things on the ground that are not sorted by depth: benches, bus stop, telescope, goals
   R(1475, 860, 70, 10, '#3a5aa8'); R(1478, 870, 6, 40, '#5a6070'); R(1536, 870, 6, 40, '#5a6070'); text('BUS', 1510, 850, 10, '#3a5aa8');
   R(560, 790, 90, 14, '#a86a44'); // courtyard bench
+  RR(560, 640, 120, 56, 8, '#a8304f'); for (let k2 = 0; k2 < 6; k2++) R(566 + k2 * 19, 644, 12, 6, ['#e8504f', '#ffd21a', '#4f8a46'][k2 % 3]); text('SAMAN', 620, 672, 11, '#ffd98a');
   R(1780, 1400, 90, 14, '#a86a44'); // park bench
   R(6830, 290, 6, 40, '#4a4458'); R(6818, 290, 30, 10, '#e8eef7'); // Nayla's telescope, up on the hill
   R(6700, 300, 100, 14, '#a86a44'); // the lookout bench
@@ -954,6 +1451,8 @@ function drawMinimap() {
   for (const c of Object.values(CRUSHES)) { const p = crushPos(c); if (p.room !== '-' && state.met.has(c.id) && (state.missing === c.id || sceneReady(c)) && c.id !== 'mira') { const b = p.room ? BUILDINGS.find((x) => x.room === p.room) : null; const px = b ? b.door : p.room === 'roof' ? ROOF_STAIRS.x : p.x, py = b ? b.y + b.h : p.room === 'roof' ? ROOF_STAIRS.y : p.y; ctx.fillStyle = '#ff5f96'; ctx.beginPath(); ctx.arc(x0 + px * k, y0 + py * k, bigMap ? 5 : 3, 0, Math.PI * 2); ctx.fill(); } }
   const g = goalPoint();
   if (g) { ctx.fillStyle = '#ff2a3a'; ctx.beginPath(); ctx.arc(x0 + g.x * k, y0 + g.y * k, 5 + Math.sin(performance.now() / 150) * 1.5, 0, Math.PI * 2); ctx.fill(); }
+  if (bigMap) drawMapLabels(x0, y0, k);
+  for (const o of others.values()) if (!o.room) { ctx.fillStyle = '#5fd8ff'; ctx.beginPath(); ctx.arc(x0 + o.x * k, y0 + o.y * k, bigMap ? 5 : 3, 0, Math.PI * 2); ctx.fill(); }
   // you
   ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#3a5aa8'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(x0 + state.x * k, y0 + state.y * k, bigMap ? 6 : 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -964,7 +1463,7 @@ function drawMinimap() {
   ctx.fillText(bigMap ? 'tap a place to take an ojek there (+30 min) · M to close' : 'M · map', x0 + w, y0 + h + 6);
   ctx.restore();
 }
-window.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'm' && state.started && !state.ended) bigMap = !bigMap; });
+window.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'm' && state.started && !state.ended && e.target.tagName !== 'INPUT') bigMap = !bigMap; });
 canvas.addEventListener('pointerdown', (e) => {
   // tap the minimap to make it big (and again to close it)
   if (!state.started || state.room) return;
@@ -1143,12 +1642,24 @@ function drawRoom(r, q, n, t) {
     furniture([tv], '#2a2a38', null); ctx.fillStyle = `hsl(${(t * 40) % 360},55%,62%)`; ctx.fillRect(sx(tv[0] + 8), sy(tv[1] + 4), (tv[2] - 16) * S, (tv[3] - 10) * S);
     furniture([kitchen], '#e8e0d0', '#ffffff'); C(kitchen[0] + 40, kitchen[1] + 20, 14, '#3a3a48'); C(kitchen[0] + 90, kitchen[1] + 20, 14, '#3a3a48');
     if (Math.floor(t * 2) % 2) C(kitchen[0] + 40, kitchen[1] + 6, 6, 'rgba(255,255,255,0.6)');
-    furniture([table], '#a8784a', '#c99a6a'); C(table[0] + 40, table[1] + 30, 10, '#ffffff'); C(table[0] + 110, table[1] + 30, 10, '#ffffff');
+    furniture([table], '#a8784a', '#c99a6a'); C(table[0] + 30, table[1] + 30, 10, '#ffffff');
+    R(table[0] + 70, table[1] + 6, 56, 34, '#3a3a48'); R(table[0] + 74, table[1] + 10, 48, 26, `hsl(${200 + Math.sin(t) * 20},70%,62%)`); R(table[0] + 64, table[1] + 40, 68, 8, '#5a5a6a'); // the laptop
     furniture([thing], darker(h.wall, 0.85), null);
     ctx.font = `${44 * S}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(h.icon, sx(thing[0] + thing[2] / 2), sy(thing[1] + thing[3] / 2));
     // a photo of the squad on the wall
     R(470, 74, 60, 36, '#ffffff'); R(474, 78, 52, 28, '#ffc6db');
     if (n > 0) glow(380, 300, 340, 0.25 * n);
+  } else if (id === 'pets') {
+    floor(r, '#f6e6d8', '#ead6c4', 60);
+    roomWall(r, '#fff0f8', '#ff9fc2');
+    text('PET SHOP 🐾 · adopt a friend', r.w / 2, 40, 16, '#e8417a');
+    for (const [k, [x, y, w, h]] of ROOMS.pets.solids.entries()) {
+      const id = Object.keys(PETS)[k], P = PETS[id];
+      R(x, y + 8, w, h, 'rgba(30,20,40,0.15)'); R(x, y, w, h, '#ffffff'); R(x + 4, y + 4, w - 8, h - 8, '#e8f6ff');
+      if (profile.pet !== id) drawPetAt(P.kind, P.col, sx(x + w / 2), sy(y + h - 12), S * 1.3, t + k, false, 1);
+      ctx.strokeStyle = '#c8c8d8'; ctx.lineWidth = 1.5 * S; for (let gx = x + 10; gx < x + w; gx += 12) { ctx.beginPath(); ctx.moveTo(sx(gx), sy(y)); ctx.lineTo(sx(gx), sy(y + h)); ctx.stroke(); }
+      if (profile.pets.includes(id)) text('♥ yours', x + w / 2, y - 8, 10, '#e8417a');
+    }
   } else if (id === 'cinema') {
     floor(r, '#3a1a2a', '#321624', 90);
     roomWall(r, '#1a1420', '#a8303a');
@@ -1279,11 +1790,12 @@ async function crazyEnd(c) {
   await choose(['…Run.', 'Mira, this is a lot.', '(Smile nervously.)']);
   await say(c.name, 'Hehe, you’re so funny! Let’s run together! Forever and ever and ever. ♡', 'happy', 'shock');
   closeDialog();
+  recordEnd('yandere', c);
   state.ended = true;
   state.busy = true;
   fade.classList.add('on');
   await wait(1400);
-  ['hud', 'skip', 'pad', 'save-btn'].forEach((id) => { $(id).hidden = true; });
+  ['hud', 'skip', 'pad', 'save-btn', 'phone-btn', 'chat-btn'].forEach((id) => { $(id).hidden = true; });
   document.body.classList.remove('talking');
   $('res-kana').textContent = 'ヤンデレ・エンド';
   $('res-title').innerHTML = `${me} <span class="heart">♥</span> Mira…?`;
@@ -1552,7 +2064,7 @@ let near = null;
 function interactables() {
   const list = friendsHere.filter(here).map((p) => ({ kind: 'friend', id: p.f.name, x: p.x, y: p.y, who: p.f }));
   for (const c of Object.values(CRUSHES)) { const p = crushPos(c); if (here(p)) list.push({ kind: 'crush', id: c.id, x: p.x, y: p.y, who: c }); }
-  for (const th of THINGS) if ((th.room || null) === (state.room || null)) list.push({ kind: 'thing', id: th.name, x: th.x, y: th.y, who: { name: th.gift ? `${th.name} 🎁` : th.name }, th });
+  for (const th of THINGS) if ((th.room || null) === (state.room || null)) list.push({ kind: 'thing', id: th.name, x: th.x, y: th.y, who: { name: th.pet ? `${PETS[th.pet].icon} ${PETS[th.pet].name}${profile.pets.includes(th.pet) ? (profile.pet === th.pet ? ' (with you)' : ' (yours)') : ` · ${rp(PETS[th.pet].price)}`}` : th.gift ? `${th.name} 🎁${GIFT_PRICE[th.gift] ? ` ${rp(GIFT_PRICE[th.gift])}` : ''}` : th.name }, th });
   if (state.room) {
     const r = ROOMS[state.room];
     list.push({ kind: 'door', id: 'out', x: r.door, y: r.h - 20, who: { name: state.room === 'roof' ? 'Go downstairs' : 'Go outside' }, room: null });
@@ -1625,6 +2137,15 @@ function goalArrow(t) {
     ctx.save(); ctx.translate(px, py - 70 * S + Math.sin(t * 5) * 6); ctx.fillStyle = '#ff3f5f';
     ctx.beginPath(); ctx.moveTo(-12, -14); ctx.lineTo(12, -14); ctx.lineTo(0, 6); ctx.fill(); ctx.restore();
     return;
+  }
+  {
+    // off screen: name the place next to the arrow
+    const cx0 = W / 2, cy0 = H / 2, a0 = Math.atan2(py - cy0, px - cx0);
+    const r0 = Math.min((W / 2 - m) / Math.abs(Math.cos(a0) || 1e-6), (H / 2 - m) / Math.abs(Math.sin(a0) || 1e-6)) - 46;
+    ctx.save(); ctx.font = `800 13px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const label = `→ ${goalName()}`, lw = ctx.measureText(label).width + 16, lx = cx0 + Math.cos(a0) * r0, ly = cy0 + Math.sin(a0) * r0;
+    ctx.fillStyle = 'rgba(255,63,95,0.92)'; ctx.beginPath(); ctx.roundRect(lx - lw / 2, ly - 12, lw, 24, 12); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText(label, lx, ly); ctx.restore();
   }
   const cx = W / 2, cy = H / 2, a = Math.atan2(py - cy, px - cx);
   const r = Math.min((W / 2 - m) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - m) / Math.abs(Math.sin(a) || 1e-6));
@@ -1734,13 +2255,13 @@ function say(who, line, ex = null, effect = null) {
   });
 }
 /** answers come in a random order, so the best one isn't always on top; resolves the original index */
-function choose(options) {
+function choose(options, fixed = false) {
   return new Promise((resolve) => {
     dlg.classList.remove('done');
     advance = null;
     dlgChoices.innerHTML = '';
     const order = options.map((_, i) => i);
-    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    if (!fixed) for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
     order.forEach((orig, pos) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -1774,6 +2295,7 @@ function toast(msg) {
   toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
 }
 function updateHud() {
+  updateWallet();
   $('quest').textContent = `Day ${state.day + 1} · ${DAYS[state.day]} · ${clockText(state.clock)}`;
   $('zone').textContent = zoneAt(state.x, state.y);
   const ul = $('hearts');
@@ -1851,6 +2373,14 @@ async function talkFriend(f) {
     `${left} day${left === 1 ? '' : 's'} left. No pressure. Okay, a little pressure.`,
     'I believe in you. Mostly. Like 60%.',
     'Go! Time’s ticking!',
+    `I saw your TokTok. ${fmt(profile.followers)} followers? ${profile.followers > 500 ? 'Okay, celebrity.' : 'Keep posting, bro. Press P and film a stunt.'}`,
+    profile.pet ? `Is that ${PETS[profile.pet].name}? Cute. Keep it away from Hamzah’s bakso.` : 'You should get a pet. The pet shop next to Toko 24 Jam has SPIDERS, bro. Pipo and Pipi.',
+    `You have ${rp(profile.money)}? Kopi Senja pays for shifts. Or catch a golden fish at the lake.`,
+    'Have you seen the Tari Saman stage in the courtyard? Girls LOVE a guy who can dance.',
+    'Bagas keeps looking at you weird. Watch out.',
+    'Last night I dreamed about bakso. Then I woke up and ate bakso.',
+    'Did you try the Ferris wheel at the fun fair? Best view in Bintang.',
+    'Your laptop at home can do freelance work. Easy money, bro.',
   ];
   await say(f.name, lines[Math.floor(r * lines.length)], 'smug');
   const [cid, tip] = f.hint2 && state.visits[f.name] % 2 ? f.hint2 : f.hint;
@@ -1871,6 +2401,21 @@ const CHAT = {
   kirana: [['Ten more laps, then I’m all yours. …For a chat! A chat.', 'blush'], ['The river path at sunset is the best run in town.', 'happy']],
   nayla: [['Too bright to see stars. Come back when it’s dark.', 'annoyed'], ['See that bright one? Jupiter. Say hi.', 'happy']],
   sekar: [['…Hi. I’m drawing the window light.', 'blush'], ['Hold still. You’re in my picture now.', 'smug']],
+};
+
+/** more small talk, so a second or third chat in a day isn't the same line */
+const CHAT_MORE = {
+  ana: [['Do you know any good ramen here? …Bakso? Okay, I’ll try bakso.', 'happy'], ['In Japan we have Tari Saman too! …No we don’t. But I wish we did.', 'smug'], [(me) => `${me}, teach me one Indonesian word a day? Today’s word is…?`, 'blush']],
+  putri: [['If life was a drama, this would be the part where you say something cool.', 'smug'], ['I practised crying on cue. Want to see? …No? Rude.', 'annoyed'], ['The ballroom stage lights make everyone look like a star.', 'happy']],
+  alya: [['I made you a study plan. It has colours. You’re welcome.', 'smug'], ['Libraries are quiet because books are listening.', 'normal'], [(me) => `${me}, your handwriting is… brave.`, 'annoyed']],
+  rania: [['I’m inventing bakso ice cream. Don’t make that face.', 'smug'], ['Our café cat ate a whole croissant today. Respect.', 'happy'], ['Need money? We’re always short on staff. Grab an apron!', 'happy']],
+  kirana: [['Race you to the bridge! …Okay, after this chat.', 'happy'], ['Sweat is just your muscles crying happy tears.', 'smug'], ['I can do 50 push-ups. Want to see? …You can count.', 'blush']],
+  nayla: [['Did you know the stars you see might not be there anymore? Wild.', 'normal'], ['Bukit Senja is the best place in town to see stars.', 'happy'], ['I named a crater after my cat. Unofficially.', 'smug']],
+  sekar: [['…Can I draw your pet? If you have one.', 'blush'], ['The lake looks different every hour. I could draw it forever.', 'normal'], ['Hold still… there. You have a nice side profile.', 'blush']],
+  nadia: [['I have a new song stuck in my head. It’s mine. That’s the problem.', 'annoyed'], ['Karaoke Nada has a room with a disco ball. Just saying.', 'smug'], ['Hum something. Anything. …Okay, never hum again.', 'happy']],
+  thisa: [['Peanut sauce is a love language.', 'smug'], ['A customer paid me with a button today. A BUTTON.', 'annoyed'], ['If you work hard, the satay works hard for you.', 'happy']],
+  renata: [['Pelican spotted at the pier. He is my best friend now.', 'happy'], ['Waves don’t care if you’re tired. That’s why I like them.', 'normal'], ['Sunburn is just the sun giving you a hug. A painful hug.', 'smug']],
+  mira: [['I like your shoes. I have the same ones. Since today. ♡', 'happy'], ['Your pet looks happy. I would be happy too, next to you. ♡', 'smug']],
 };
 
 /* ---------------------------------------------- your SOUL, and the questions */
@@ -2029,7 +2574,7 @@ async function bullyEvent(c) {
   const musicOn = soundBtn.getAttribute('aria-pressed') === 'true';
   fadeTrack(0, 600);
   const S = SOULS[topSoul()];
-  const out = await battle({ me, crush: c.name, foe: F.foe, lv: 1 + state.wins, soul: topSoul(), soulName: S.name, soulCol: S.col, muted: !musicOn, onTrait: (t) => addSoul(t) });
+  const out = await battle({ me, crush: c.name, foe: F.foe, lv: 1 + state.wins, soul: topSoul(), soulName: S.name, soulCol: S.col, muted: !musicOn, onTrait: (t) => addSoul(t), extraActs: petActs() });
   if (soundBtn.getAttribute('aria-pressed') === 'true') fadeTrack(0.65, 1800);
   state.last = c.id;
   state.missing = null;
@@ -2059,8 +2604,11 @@ async function talkCrush(c) {
     await say(c.name, '…Shouldn’t you be somewhere right now?');
     return false;
   }
+  if (profile.pet && state.met.has(c.id) && state.petDay[c.id] !== state.day && !state.missing) { state.petDay[c.id] = state.day; await petReaction(c); }
   if (state.gift) {
+    if (state.giftTo[c.id] === state.day) { await say(c.name, `You already gave me something today, ${state.me.name}! Save that one for tomorrow, okay?`, 'blush'); return false; }
     if (!state.met.has(c.id)) { await introCard(c); state.met.add(c.id); }
+    state.giftTo[c.id] = state.day;
     const g = state.gift;
     state.gift = null;
     await say('', `You hand ${c.name} ${g}.`);
@@ -2087,8 +2635,11 @@ async function talkCrush(c) {
   }
   if (state.scene[c.id] >= 3 || state.seenDay[c.id] === state.day) {
     // you can always talk; a new scene waits for tomorrow
-    const [line, ex] = CHAT[c.id][afterSchool() ? 1 : 0];
-    await say(c.name, line, ex);
+    const pool = [CHAT[c.id][afterSchool() ? 1 : 0], ...(CHAT_MORE[c.id] || [])];
+    state.visits[c.id] = (state.visits[c.id] || 0) + 1;
+    const [line, ex] = pool[(state.visits[c.id] - 1) % pool.length];
+    await say(c.name, typeof line === 'function' ? line(state.me.name) : line, ex);
+    if (profile.followers >= 500 && state.visits[c.id] === 2) await say(c.name, `Wait… are you THE @${profile.name.toLowerCase().replace(/\s+/g, '')} from TokTok? ${fmt(profile.followers)} followers?!`, 'surprised', 'sparkle');
     if (state.scene[c.id] < 3) await say(c.name, `Come find me tomorrow, ${state.me.name}. I’ll have something to tell you.`, 'smug');
     return false;
   }
@@ -2562,6 +3113,7 @@ async function nextDay() {
     closeDialog();
     updateHud();
   }
+  autosave();
   state.busy = false;
 }
 
@@ -2698,6 +3250,7 @@ function results(winner) {
 
 async function baksoEnd(c) {
   closeDialog();
+  recordEnd('bakso', c);
   state.ended = true;
   state.busy = true;
   fade.classList.add('on');
@@ -2724,6 +3277,7 @@ async function baksoEnd(c) {
 const ENDING_CLIPS = new Set(['ana', 'putri', 'alya', 'rania', 'kirana', 'nayla', 'sekar', 'nadia', 'thisa', 'renata']);
 function happyEnd(c) {
   closeDialog();
+  recordEnd('happy', c);
   state.ended = true;
   state.busy = true;
   fade.classList.add('on');
@@ -2764,7 +3318,7 @@ function happyEnd(c) {
 /* ---------------------------------------------------------------- input */
 const keys = new Set();
 window.addEventListener('keydown', (e) => {
-  if (!state.started || state.ended) return;
+  if (!state.started || state.ended || e.target.tagName === 'INPUT') return;
   const k = e.key.toLowerCase();
   if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'shift'].includes(k)) { keys.add(k); e.preventDefault(); }
   if (k === 'e' || k === ' ' || k === 'enter') {
@@ -2848,6 +3402,8 @@ function frame(now) {
   if (inside) drawRoom(ROOMS[state.room], q, n, t);
   else { drawGround(q, t); drawBits(q, n, t); drawTrain(dt); updateCars(dt, true); }
   updateMira(dt);
+  updatePet(dt);
+  netTick(dt);
   maybeStartRoadEvent(dt);
 
   // everything that stands up, drawn from back to front
@@ -2870,8 +3426,12 @@ function frame(now) {
   }
   if (state.missing && here(placeNow())) { const P = placeNow(), who = fightNow().who; person(who, P.x + 70, P.y, { face: -1, look: lookOf(who) }); }
   if (state.me) person(state.me.name, state.x, state.y, { face: state.face, look: state.me.look, phase: state.phase, moving: state.moving, talking: speaking === state.me.name, seed: 3, running });
+  if (petFollow.on && here(petFollow) && !showcase) { const P = PETS[profile.pet]; items.push([petFollow.y, () => drawPetAt(P.kind, P.col, sx(petFollow.x), sy(petFollow.y), S * 1.15, t, petFollow.moving, petFollow.face)]); }
+  for (const o of others.values()) if (o.who && here(o)) person(o.who, o.x, o.y, { face: o.face, look: lookOf(o.who), moving: o.moving, phase: o.phase, running: o.running, seed: 5 });
   items.sort((a, b) => a[0] - b[0]);
   for (const [, draw] of items) draw();
+  for (const o of others.values()) if (o.who && here(o)) { text(`🌐 ${o.name || '?'}`, o.x, o.y + 16, 11, '#9fe0ff'); if (o.chatT > 0) chatBubble(o.x, o.y, o.chat); }
+  if (myChat && state.me) chatBubble(state.x, state.y, myChat.text);
   if (!inside) drawRoadEvent(dt, t);
 
   // evening light, then the night with its lamps and windows
@@ -2905,7 +3465,7 @@ function frame(now) {
       for (const b of BUILDINGS) if (b.room && Object.entries(INSIDE_SPOT).some(([id, [rk]]) => rk === b.room && sceneReady(CRUSHES[id])) && near?.id !== `in-${b.room}`) heartMark(b.door, b.y + b.h + 10, t);
     }
     for (const m of interactables()) {
-      if (m.kind !== 'door' && Math.hypot(m.x - state.x, m.y - state.y) < 300 && near?.id !== m.id) text(m.who.name, m.x, m.y + 16, 11, m.kind === 'thing' ? '#ffe9a8' : 'rgba(255,255,255,0.95)');
+      if (m.kind !== 'door' && Math.hypot(m.x - state.x, m.y - state.y) < 300 && near?.id !== m.id) { ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(30,15,40,0.75)'; ctx.font = `800 ${11 * S}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.strokeText(m.who.name, sx(m.x), sy(m.y + 16)); text(m.who.name, m.x, m.y + 16, 11, m.kind === 'thing' ? '#ffe9a8' : 'rgba(255,255,255,0.95)'); }
     }
     if (near && !state.busy) bubble(near.x, near.y, `${touch ? '' : 'E · '}${near.who.name}`, t, near.kind === 'crush' ? '#e8417a' : near.kind === 'door' ? '#3a8a5a' : near.kind === 'thing' ? '#c8780a' : '#3a5aa8');
     goalArrow(t);
@@ -2995,8 +3555,13 @@ async function pick(f) {
   await say(me, '…Why does this feel like a trap?', 'annoyed', 'sweat');
   await say('', 'You see the whole town from above: walk with the arrow keys or WASD, anywhere you like. Each day lasts nine minutes, from 07:00 to 21:00. Talk to anyone, anytime: a ♥ over a girl means she has time for you today. After 15:00 everyone heads into town — and some girls are INSIDE the shops: walk up to a door and press ↑ or E to go in.');
   await say('', 'HOW TO WIN: impress one girl until she’s at ♥♥ (4 points) — her favourite answers give +2. On Sunday at 18:00 she waits on the hotel balcony: show her the real you there. Fewer than ♥♥ = bakso for everyone.');
+  if (profile.guest) await say('', 'Tip: sign in on the title screen (👤) to keep your money, pets, followers and records — and to continue your game later.');
+  await say('', `New: you have ${rp(profile.money)}. Earn more with jobs (Kopi Senja), fishing and your laptop at home; spend it on gifts and pets. Press P for your phone (TokTok stunts) and M for the map.`);
   closeDialog();
   placeFriends();
+  $('phone-btn').hidden = false;
+  updateNetLine();
+  autosave();
   state.busy = false;
 }
 
@@ -3049,6 +3614,8 @@ async function testRun(mode) {
     updateHud();
   };
   if (mode !== 'quiz') state.asked = new Set([...Array(DAYS.length * Q_PER_DAY).keys()]); // no questions in tests
+  $('phone-btn').hidden = false;
+  updateNetLine();
   const girl = c.secret ? CRUSHES.ana : c; // Mira never needs saving
   if (mode === 'roam') { at(0, DAY_START, { room: 'school', x: 260, y: 580 }); toast('Test · free roam, Monday morning'); }
   else if (mode === 'town') {
@@ -3067,6 +3634,18 @@ async function testRun(mode) {
     state.asked = new Set([...Array(DAYS.length * Q_PER_DAY).keys()]); // no questions during the test
     roadDay = state.day;
     await missingAlert(girl, n);
+  }
+  else if (mode.startsWith('mg-')) {
+    const kind = mode.slice(3);
+    state.met.add(girl.id); state.aff[girl.id] = 1;
+    if (kind === 'pets') { at(1, SCHOOL_OUT + 0.5, { room: 'pets', x: 360, y: 400 }); toast('Test · the pet shop: walk to a pet and press E'); }
+    else if (kind === 'laptop') { at(1, SCHOOL_OUT + 0.5, { room: `house-${f.name}`, x: 435, y: 450 }); toast('Test · your laptop: press E'); }
+    else {
+      const spotFor = { saman: { x: 620, y: 740 }, barista: { room: 'cafe', x: 100, y: 290 }, fishing: { x: DOCK.x + 35, y: DOCK.y + 190 }, basketball: { x: 3560, y: 360 }, stunt: { x: 1600, y: 960 } }[kind];
+      at(1, 10, spotFor);
+      closeDialog(); state.busy = false;
+      if (kind === 'stunt') await openPhone(); else { state.busy = true; await useThing(THINGS.find((x) => x.game === kind)); closeDialog(); }
+    }
   }
   else if (mode === 'quiz') {
     at(0, 8.4, { room: 'school', x: 260, y: 580 });

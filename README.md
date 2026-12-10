@@ -58,3 +58,20 @@ A static site with no build step.
 
 To change what a friend says, or their hair and clothes, edit the `FRIENDS`
 list at the top of `js/main.js`.
+
+## Accounts, money and multiplayer
+
+- **Sign in** (👤 on the title screen) with a name and password. Accounts, records and a
+  saved game live in this browser with **IndexedDB**; passwords are stored only as a
+  salted SHA-256 hash. The game saves every morning — use **Continue** to carry on.
+- **Records:** games played, girls impressed, endings, bullies beaten, money, TokTok
+  followers, pets and best mini-game scores, plus a leaderboard of everyone on the device.
+- **Multiplayer** (🌐) is **peer to peer** (WebRTC via PeerJS): one player hosts a room and
+  shares the 4-letter code, the others join. You see each other in town and chat with **T**.
+  Add `?peerhost=…&peerport=…` to the address to use your own PeerServer.
+- **Money (Rupiah):** work a shift at Kopi Senja, go fishing at the lake, or freelance on
+  the laptop at home. Spend it on gifts and pets.
+- **Mini games:** Tari Saman (courtyard stage, mall open mic), TokTok stunts (phone, **P**),
+  barista, fishing, three-point challenge, laptop typing. Good grades can impress a girl.
+- **Pets** at the pet shop: Pipo and Pipi the jumping spiders, Mochi the cat, Kentang the
+  chicken and Boba the turtle. They follow you, some girls love them, and they help in fights.

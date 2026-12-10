@@ -483,10 +483,11 @@ export function battle(opts) {
         if (dmg) { s.conf -= dmg; shakeFoe(); music.hit(); meters(); onTrait('justice'); await type(`* ${crit ? 'CRITICAL! ' : ''}It's super effective! ${F.name} loses ${dmg} confidence.`); }
         else await type('* You mumbled it. Nobody heard you.');
       } else if (a === 'act') {
-        const i = await list(['Check', ...F.acts.map((x) => x.label)]);
+        const acts = [...F.acts, ...(opts.extraActs || [])];
+        const i = await list(['Check', ...acts.map((x) => x.label)]);
         if (i < 0) continue;
         if (i === 0) { onTrait('patience'); await type(F.check(`${Math.max(0, s.conf)}/${F.conf}`)); continue; }
-        const A = F.acts[i - 1];
+        const A = acts[i - 1];
         s.mercy += kind(A.mercy || 0); s.conf -= A.conf || 0;
         if (A.conf) shakeFoe();
         onTrait(A.trait); meters();
